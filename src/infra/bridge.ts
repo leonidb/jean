@@ -18,6 +18,7 @@
  */
 
 import type { JeanConfig } from './config.ts'
+import { readVideoMeta, type VideoMeta } from './mp4.ts'
 
 /** An outbound message headed for the surface. Mirrors the infra's DeliverMsg
  *  minus the wire `type` tag the bridge doesn't care about. `attachments` are
@@ -253,6 +254,36 @@ type TelegramMessage = {
   document?: { file_id: string; file_name?: string }
 }
 
+/** The sendVideo fields that size the player (task 230); without them clients show a square. */
+export function videoFields(meta: VideoMeta | null): Array<[string, string]> {
+  if (!meta) return []
+  const fields: Array<[string, string]> = [
+    ['width', String(meta.width)],
+    ['height', String(meta.height)],
+    ['supports_streaming', String(meta.streamable)],
+  ]
+  if (meta.duration > 0) fields.push(['duration', String(meta.duration)])
+  return fields
+}
+
+// Delivery never waits long on the header: any failure, or 5s, sends the video as before, unsized.
+export async function probeVideo(path: string): Promise<VideoMeta | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timed out')), 5_000)
+  })
+  try {
+    const meta = await Promise.race([readVideoMeta(path), timeout])
+    if (!meta) process.stderr.write(`[jean] telegram video ${path}: no readable MP4 header, sent unsized\n`)
+    return meta
+  } catch (e) {
+    process.stderr.write(`[jean] telegram video ${path}: header read failed (${e}), sent unsized\n`)
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function createTelegramBridge(botToken: string, chatId: string): Bridge {
   // Tracks the outcome of the most recent getUpdates so /status.bridge.connected
   // reflects reality — not a write-once "we started" flag.
@@ -325,6 +356,7 @@ function createTelegramBridge(botToken: string, chatId: string): Bridge {
     const form = new FormData()
     form.append('chat_id', chatId)
     form.append(field, file, path.split('/').pop() ?? 'file')
+    if (method === 'sendVideo') for (const [k, v] of videoFields(await probeVideo(path))) form.append(k, v)
     const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
       method: 'POST',
       body: form,
