@@ -1,6 +1,28 @@
 import { describe, expect, test } from 'bun:test'
-import { createBridgeHealth, selectBridge } from './bridge.ts'
+import { createBridgeHealth, probeVideo, selectBridge, videoFields } from './bridge.ts'
 import type { JeanConfig } from './config.ts'
+
+describe('videoFields (task 230)', () => {
+  test('sizes the player from the header, and adds nothing when there is none', () => {
+    expect(videoFields({ width: 1920, height: 1080, duration: 12, streamable: true })).toEqual([
+      ['width', '1920'],
+      ['height', '1080'],
+      ['supports_streaming', 'true'],
+      ['duration', '12'],
+    ])
+    expect(videoFields({ width: 640, height: 480, duration: 0, streamable: false })).toEqual([
+      ['width', '640'],
+      ['height', '480'],
+      ['supports_streaming', 'false'],
+    ])
+    expect(videoFields(null)).toEqual([])
+  })
+
+  test('a failed probe means an unsized send, never a failed one', async () => {
+    expect(await probeVideo('/nonexistent/clip.mp4')).toBeNull()
+    expect(await probeVideo(import.meta.path)).toBeNull()
+  })
+})
 
 describe('selectBridge', () => {
   test('returns null when nothing is configured', () => {
