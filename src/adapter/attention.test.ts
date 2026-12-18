@@ -14,7 +14,7 @@
  *
  * ── THE CADENCES ARE INJECTED, TINY ──
  *
- * Real defaults are a two-minute quiet clock and a ten-minute ladder. Every
+ * Real defaults are a one-minute quiet clock and a ten-minute ladder. Every
  * server below is handed its own bounds, which is what makes this a suite
  * rather than a wait.
  */
