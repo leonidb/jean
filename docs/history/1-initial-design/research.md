@@ -1,5 +1,7 @@
 # Jean — Research Findings
 
+> **Historical.** Part of Jean's initial design, as of March to June 2026. For how Jean works now, start at [the docs](../../README.md); for how it got here, see [History](../README.md).
+
 Context gathered during concept development (Mar 26-28, 2026).
 
 ## Claude Code Channels

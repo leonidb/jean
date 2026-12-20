@@ -1,7 +1,9 @@
 # The Domain Layer — Design
 
+> **Historical.** How the core was cut, written for the August 2026 redesign; see [The core redesign](README.md). The code cites it by section.
+
 **Task 075. Written as a design, and approved before any of it was built.**
-Inputs: the guarantees spec (`docs/guarantees.md`, the behavioural
+Inputs: the guarantees spec (`spec.md`, the behavioural
 contract this layer must serve), task 073's audit (the inventory of judgement
 stranded in the adapter), and the 073 rulings folded in as constraints: core
 never returns JSON; connection events are domain facts. Ruled 2026-08-18:
@@ -55,7 +57,7 @@ the system, and retires the parts of the system that never got it.
 recipients are decided at creation; pending is the set of unacknowledged
 (recipient, event) pairs, a definition rather than a status; history is the
 empty-resolution case of the one rule; mail is never addressed to its author
-(guarantees.md §1–§2). The module structure below is shaped for that model.
+(spec.md §1–§2). The module structure below is shaped for that model.
 Where today's code implements the predicate model instead, the module is *born
 on the spec* rather than built twice — §9 sequences exactly where that happens
 and which reds each such stage flips.
@@ -375,7 +377,7 @@ everything downstream. Losing something useful is a risk accepted
 knowingly.
 
 Where behaviour comes from, refined (ruled 2026-08-18): the spec
-(`docs/guarantees.md` — the attention protocol) and this design (structure)
+(`spec.md` — the attention protocol) and this design (structure)
 are the authorities, **and where they speak, no old-system behaviour drags
 in.** But they do not define everything: task lifecycle, triggers, routing,
 knowledge, board views, playbooks are barely touched by the spec, and there

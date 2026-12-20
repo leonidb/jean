@@ -1,5 +1,7 @@
 # Milestone 2: Board CRUD, Event Queue, Reactive Sensei Loop
 
+> **Historical.** Part of Jean's initial design, as of April 2026. For how Jean works now, start at [the docs](../../README.md); for how it got here, see [History](../README.md).
+
 ## Goal
 
 The sensei (orchestrator) can manage tasks on the board via service endpoints, receive events reactively (no polling), and route work to agents — all through the infrastructure service.

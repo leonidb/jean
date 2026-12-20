@@ -1,5 +1,7 @@
 # LLM Wiki for Jean — Design
 
+> **Historical.** Part of Jean's initial design, as of April 2026. For how Jean works now, start at [the docs](../../README.md); for how it got here, see [History](../README.md).
+
 ## Source and intent
 
 Adapted from Andrej Karpathy's "LLM Wiki" pattern ([gist](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f), April 2026). Goal: stay as close as possible to Karpathy's spec so the artifact is reusable and postable; augment only where Jean's multi-agent + event-sourced architecture genuinely needs it.
