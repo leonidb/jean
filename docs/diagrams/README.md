@@ -1,8 +1,12 @@
 # docs/diagrams
 
-The canonical layered diagram, `layers.html`, and the wiki chapter's two:
+The canonical layered diagram, `layers.html`; the wiki chapter's two,
 `knowledge-loop.html` (the whole loop) and `knowledge-run.html` (one librarian
-run). Each HTML file is the source of truth; the PNGs are rendered from it.
+run); the messaging chapter's two, `message-flow.html` (one message, from send to
+acknowledgement) and `announcement-ladder.html` (when an agent hears about its
+mail); and the tasks chapter's two, `escalation.html` (who a task is with) and
+`task-loop.html` (a worker's task and the 30-minute check). Each HTML file is
+the source of truth; the PNGs are rendered from it.
 
 ## Rebuilding
 
@@ -11,6 +15,10 @@ export CHROME_PATH=/path/to/chrome-headless-shell
 bun run export.ts "$PWD/layers.html" "$PWD" layers 1280 760
 bun run export.ts "$PWD/knowledge-loop.html" "$PWD" knowledge-loop 1280 720
 bun run export.ts "$PWD/knowledge-run.html" "$PWD" knowledge-run 1280 520
+bun run export.ts "$PWD/message-flow.html" "$PWD" message-flow 1280 530
+bun run export.ts "$PWD/announcement-ladder.html" "$PWD" announcement-ladder 1280 480
+bun run export.ts "$PWD/escalation.html" "$PWD" escalation 1280 540
+bun run export.ts "$PWD/task-loop.html" "$PWD" task-loop 1280 640
 ```
 
 Each call writes `-light.png` and `-dark.png` at 2× device scale, one per colour

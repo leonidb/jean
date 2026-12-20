@@ -21,7 +21,7 @@ Two, and both are isolatable — the agent *protocol* stays neutral.
 - `src/channel/server.ts:98` — declares the `experimental: { 'claude/channel': {} }` capability.
 - `src/channel/server.ts:303` — inbound push: an infra `deliver` becomes `notifications/claude/channel`, which Claude Code injects into the running session as a new turn.
 
-(Documented mechanism: `docs/research.md` § Claude Code Channels.) Everything else in the plugin — the outbound WS, the MCP tool definitions (`reply`/`comment`/`memorize`/`ack`/`infra`), registration — is neutral. The channel plugin is best understood as **one runtime adapter**, not infrastructure.
+(Documented mechanism: [research.md](history/1-initial-design/research.md) § Claude Code Channels.) Everything else in the plugin — the outbound WS, the MCP tool definitions (`reply`/`comment`/`memorize`/`ack`/`infra`), registration — is neutral. The channel plugin is best understood as **one runtime adapter**, not infrastructure.
 
 **2. The headless-trigger spawner.** `src/infra/server.ts` runs one-shot `claude -p` for triggers (e.g. librarian consolidation) via `spawnHeadless` + `probeAnthropicAPI` — genuinely Claude-specific code living in `src/infra/`. It's a *second* coupling, in trigger execution rather than the agent-membership path; a non-Claude trigger runtime would need its own spawner here. Naming it honestly: the agent protocol is neutral, but trigger execution is not yet.
 
@@ -31,11 +31,10 @@ To host a Jean agent, a runtime needs an adapter providing:
 
 1. **Register + outbound** — open the WS, send `register`, expose the Jean tools. *MCP-native runtimes get this nearly free.*
 2. **Inbound push** — turn an infra `deliver` into a new turn in the running session. *The hard part.* Claude = `claude/channel`; Codex = drive the conversation via its app-server (the codex plugin ships `app-server-broker.mjs` + `app-server-protocol.d.ts`).
-3. **Idle signal** — report turn-end to `POST /agent-idle`. Claude = Stop hook; Codex = session-lifecycle hook.
-4. **Instructions** — deliver the role's skill content. Claude = `SKILL.md`; Codex = `AGENTS.md` / system prompt. Content ports; delivery differs.
-5. **Approval / permissions** — per-runtime config, outside the protocol. Claude = `settings.local.json`; Codex = sandbox / auto-approve.
+3. **Instructions** — deliver the role's skill content. Claude = `SKILL.md`; Codex = `AGENTS.md` / system prompt. Content ports; delivery differs.
+4. **Approval / permissions** — per-runtime config, outside the protocol. Claude = `settings.local.json`; Codex = sandbox / auto-approve.
 
-Only #1–#3 are load-bearing for orchestration; #4–#5 are setup. #2 is where almost all the real work lives.
+Only #1–#2 are load-bearing for orchestration; #3–#4 are setup. #2 is where almost all the real work lives.
 
 ## Codex as the second runtime (the validation case)
 
@@ -49,5 +48,5 @@ Two integration depths, very different commitments:
 ## How the principle guides
 
 - New infra features route through the WS protocol, never reach into Claude specifics.
-- Claude-only assumptions (channels, Stop hook, `settings.local.json`, `SKILL.md`) belong in the adapter layer — never in `src/infra/`. When one shows up there, isolate it.
+- Claude-only assumptions (channels, `settings.local.json`, `SKILL.md`) belong in the adapter layer — never in `src/infra/`. When one shows up there, isolate it.
 - Prefer **adopting** mature agent runtimes as members over **building** an agent runtime — Codex (or any other) as a member is adoption, in the spirit of the rest of Jean's infra stance.

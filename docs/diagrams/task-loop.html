@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Tasks — a worker's task, and the check that keeps it from being forgotten</title>
+<!--
+  A worker's task and the 30-minute check, as docs/tasks.md describes it.
+  Source of truth for task-loop-{light,dark}.png.
+
+  Rebuild:  bun run export.ts "$PWD/task-loop.html" "$PWD" task-loop 1280 640
+
+  Indigo, the accountability layer's colour from layers.html, fills the two
+  states the server watches: the task in progress and the check on it. Amber
+  is spent on the sensei. The dashed line is the one that waits on silence.
+  "Task 12" is an invented id.
+-->
+<style>
+  :root {
+    --page: #ffffff; --board: #fcfdff; --ink: #0b1220; --muted: #5b6675;
+    --edge: #c9d1dc; --flow: #4448a8; --flow-fill: #eaedfb;
+    --accent: #b06a12; --accent-fill: #fbf1e2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #05070c; --board: #0e131f; --ink: #e9edf5; --muted: #9aa5b6;
+      --edge: #2a3344; --flow: #a0a6f5; --flow-fill: #171b3d;
+      --accent: #eab866; --accent-fill: #2a1f0e;
+    }
+  }
+  html, body { margin: 0; background: var(--page); }
+  body { font: 400 15px/1.45 ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  svg { display: block; width: 1280px; height: 640px; }
+  .node { fill: var(--board); stroke: var(--edge); stroke-width: 1.5; }
+  .node.core { fill: var(--flow-fill); stroke: var(--flow); }
+  .node.actor { fill: var(--accent-fill); stroke: var(--accent); }
+  .name { fill: var(--ink); font-weight: 600; font-size: 17px; text-anchor: middle; }
+  .sub { fill: var(--muted); font-size: 13px; text-anchor: middle; }
+  .say { fill: var(--ink); font-size: 14px; text-anchor: middle; }
+  .label { fill: var(--muted); font-size: 13px; text-anchor: middle; }
+  .flow { fill: none; stroke: var(--flow); stroke-width: 2; }
+  .flow.quiet { stroke-dasharray: 6 5; }
+  .soft { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+  .title { fill: var(--ink); font-weight: 650; font-size: 22px; }
+  .lede { fill: var(--muted); font-size: 15px; }
+</style>
+<svg viewBox="0 0 1280 640" role="img" aria-label="The sensei assigns a task, and the worker holds it in progress. If the worker has been quiet for 30 minutes with no unacknowledged mail, the server checks on it and names the task: still on task 12? If the worker answers that it is still working, the task stays in progress. If it answers that it is blocked, the task waits, parked on whoever owes the next step. If it does not answer and stays quiet five more minutes, the sensei is told the worker is up but stuck. A worker can park its own task on the sensei at any time; the sensei parks a task on whoever owes it, and reminders go to the sensei. When the work is done the sensei hears it and closes the task.">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--flow)"/></marker>
+  </defs>
+
+  <text class="title" x="56" y="64">A worker's task, and the check that keeps it from being forgotten</text>
+  <text class="lede" x="56" y="92">If the worker holding a task goes quiet, the server checks on it and names the task.</text>
+
+  <!-- top row: assigned, held, done -->
+  <rect class="node actor" x="56" y="170" width="220" height="72" rx="10"/>
+  <text class="name" x="166" y="200">Sensei</text>
+  <text class="sub" x="166" y="220">assigns a task</text>
+
+  <rect class="node core" x="500" y="170" width="260" height="72" rx="10"/>
+  <text class="name" x="630" y="200">In progress</text>
+  <text class="sub" x="630" y="220">the worker holds it</text>
+
+  <rect class="node" x="964" y="170" width="260" height="72" rx="10"/>
+  <text class="name" x="1094" y="200">Done</text>
+  <text class="sub" x="1094" y="220">the sensei hears it and closes it</text>
+
+  <!-- bottom row: what the check can lead to -->
+  <rect class="node actor" x="56" y="390" width="220" height="72" rx="10"/>
+  <text class="name" x="166" y="420">Sensei is told</text>
+  <text class="say" x="166" y="441">“up but stuck”</text>
+
+  <rect class="node core" x="500" y="390" width="260" height="72" rx="10"/>
+  <text class="name" x="630" y="420">30-minute check</text>
+  <text class="say" x="630" y="441">“Still on task 12?”</text>
+
+  <rect class="node" x="964" y="390" width="260" height="72" rx="10"/>
+  <text class="name" x="1094" y="420">Waiting</text>
+  <text class="sub" x="1094" y="440">parked on who owes the next step</text>
+
+  <!-- assign, finish -->
+  <path class="flow" d="M278 206H497" marker-end="url(#a)"/>
+  <path class="flow" d="M762 200H961" marker-end="url(#a)"/>
+  <text class="label" x="862" y="190">finished</text>
+
+  <!-- the check and the answers -->
+  <path class="flow" d="M570 244V387" marker-end="url(#a)"/>
+  <text class="label" x="558" y="308" style="text-anchor:end">quiet 30 minutes,</text>
+  <text class="label" x="558" y="326" style="text-anchor:end">no unacknowledged mail</text>
+  <path class="flow" d="M690 388V245" marker-end="url(#a)"/>
+  <text class="label" x="678" y="317" style="text-anchor:end">still working</text>
+  <path class="flow" d="M762 432H961" marker-end="url(#a)"/>
+  <text class="label" x="862" y="454">blocked</text>
+  <path class="flow quiet" d="M498 426H279" marker-end="url(#a)"/>
+  <text class="label" x="388" y="416">no answer</text>
+  <text class="label" x="388" y="446">quiet 5 more minutes</text>
+
+  <!-- the worker parks it itself, any time -->
+  <path class="flow" d="M762 226H862V404H961" marker-end="url(#a)"/>
+  <text class="label" x="874" y="308" style="text-anchor:start">the worker parks it</text>
+  <text class="label" x="874" y="326" style="text-anchor:start">on the sensei, any time</text>
+
+  <!-- what waiting means -->
+  <path class="soft" d="M1094 464V488"/>
+  <text class="label" x="1094" y="508">the sensei parks it on whoever owes it</text>
+  <text class="label" x="1094" y="527">reminders go to the sensei</text>
+
+  <text class="label" x="56" y="596" style="text-anchor:start">Finished or parked, the task goes back to the sensei. A worker can park its own task on the sensei; only the sensei closes a task.</text>
+</svg>
+</html>

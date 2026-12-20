@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Messaging — when an agent hears about its mail</title>
+<!--
+  The announcement ladder, as docs/messaging.md describes it. Source of truth
+  for announcement-ladder-{light,dark}.png.
+
+  Rebuild:  bun run export.ts "$PWD/announcement-ladder.html" "$PWD" announcement-ladder 1280 480
+
+  The axis counts from the first announcement, so both rows climb the same
+  ladder. The quiet wait sits before zero, off the axis and not to scale: its
+  value lives in the defaults table, never here.
+-->
+<style>
+  :root {
+    --page: #ffffff; --board: #fcfdff; --ink: #0b1220; --muted: #5b6675;
+    --edge: #c9d1dc; --flow: #4448a8; --flow-fill: #eaedfb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #05070c; --board: #0e131f; --ink: #e9edf5; --muted: #9aa5b6;
+      --edge: #2a3344; --flow: #a0a6f5; --flow-fill: #171b3d;
+    }
+  }
+  html, body { margin: 0; background: var(--page); }
+  body { font: 400 15px/1.45 ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  svg { display: block; width: 1280px; height: 480px; }
+  .row { fill: var(--ink); font-weight: 600; font-size: 17px; }
+  .rowsub { fill: var(--muted); font-size: 13px; }
+  .label { fill: var(--muted); font-size: 13px; text-anchor: middle; }
+  .gap { fill: var(--flow); font-size: 13px; font-weight: 600; text-anchor: middle; }
+  .track { fill: none; stroke: var(--edge); stroke-width: 2; }
+  .grid { fill: none; stroke: var(--edge); stroke-width: 1; stroke-dasharray: 3 5; }
+  .tick { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+  .dot { fill: var(--flow); stroke: var(--page); stroke-width: 3; }
+  .arrive { fill: var(--page); stroke: var(--muted); stroke-width: 2; }
+  .wait { fill: var(--flow-fill); stroke: var(--flow); stroke-width: 1.5; }
+  .brk { fill: none; stroke: var(--flow); stroke-width: 1.5; }
+  .brk-gap { fill: var(--page); }
+  .title { fill: var(--ink); font-weight: 650; font-size: 22px; }
+  .lede { fill: var(--muted); font-size: 15px; }
+</style>
+<svg viewBox="0 0 1280 480" role="img" aria-label="Mail from another agent is first announced after a quiet wait since the agent's own last call to the server, then again 2, 5 and 10 minutes later, and every 10 minutes after that. A message from a human is announced at once, then on the same ladder. This goes on until the agent acknowledges, and the agent's own activity starts the clock over. Mail for an agent that is down waits and is announced when it connects again.">
+  <defs>
+    <marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--edge)"/></marker>
+  </defs>
+
+  <text class="title" x="56" y="64">When an agent hears about its mail</text>
+  <text class="lede" x="56" y="92">The gaps widen from 2 to 5 to 10 minutes, then hold at 10.</text>
+
+  <!-- ten-minute grid, counted from the first announcement -->
+  <path class="grid" d="M610 138V354M800 138V354M990 138V354M1180 138V354"/>
+
+  <!-- ============ from an agent ============ -->
+  <text class="row" x="56" y="176">From an agent</text>
+  <text class="rowsub" x="56" y="196">first after a quiet wait</text>
+  <path class="track" d="M420 180H1214" marker-end="url(#e)"/>
+  <!-- the quiet wait: before zero, broken so it reads as no length at all -->
+  <rect class="wait" x="300" y="173" width="120" height="14" rx="3"/>
+  <rect class="brk-gap" x="353" y="168" width="10" height="24"/>
+  <path class="brk" d="M349 192L357 168M359 192L367 168"/>
+  <circle class="arrive" cx="300" cy="180" r="6"/>
+  <text class="label" x="300" y="160">arrives</text>
+  <text class="label" x="360" y="214">quiet wait</text>
+  <text class="label" x="360" y="231">since its last call</text>
+  <circle class="dot" cx="420" cy="180" r="7.5"/>
+  <circle class="dot" cx="458" cy="180" r="7.5"/>
+  <circle class="dot" cx="553" cy="180" r="7.5"/>
+  <circle class="dot" cx="743" cy="180" r="7.5"/>
+  <circle class="dot" cx="933" cy="180" r="7.5"/>
+  <circle class="dot" cx="1123" cy="180" r="7.5"/>
+  <text class="gap" x="439" y="162">+2</text>
+  <text class="gap" x="505.5" y="162">+5</text>
+  <text class="gap" x="648" y="162">+10</text>
+  <text class="gap" x="838" y="162">+10</text>
+  <text class="gap" x="1028" y="162">+10</text>
+
+  <!-- ============ from a human ============ -->
+  <text class="row" x="56" y="286">From a human</text>
+  <text class="rowsub" x="56" y="306">announced at once</text>
+  <path class="track" d="M420 290H1214" marker-end="url(#e)"/>
+  <circle class="dot" cx="420" cy="290" r="7.5"/>
+  <circle class="dot" cx="458" cy="290" r="7.5"/>
+  <circle class="dot" cx="553" cy="290" r="7.5"/>
+  <circle class="dot" cx="743" cy="290" r="7.5"/>
+  <circle class="dot" cx="933" cy="290" r="7.5"/>
+  <circle class="dot" cx="1123" cy="290" r="7.5"/>
+  <text class="gap" x="439" y="272">+2</text>
+  <text class="gap" x="505.5" y="272">+5</text>
+  <text class="gap" x="648" y="272">+10</text>
+  <text class="gap" x="838" y="272">+10</text>
+  <text class="gap" x="1028" y="272">+10</text>
+
+  <!-- ============ the axis ============ -->
+  <path class="tick" d="M420 354H1180M420 354V360M610 354V360M800 354V360M990 354V360M1180 354V360"/>
+  <text class="label" x="420" y="378">0</text>
+  <text class="label" x="610" y="378">10 min</text>
+  <text class="label" x="800" y="378">20 min</text>
+  <text class="label" x="990" y="378">30 min</text>
+  <text class="label" x="1180" y="378">40 min</text>
+  <text class="label" x="400" y="378" style="text-anchor:end">from the first announcement</text>
+
+  <text class="label" x="56" y="422" style="text-anchor:start">Until the agent acknowledges. Its own activity (sending, reading, acknowledging) starts the clock over.</text>
+  <text class="label" x="56" y="444" style="text-anchor:start">If the agent is down, the mail waits and is announced when it connects again.</text>
+</svg>
+</html>

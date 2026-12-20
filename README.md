@@ -34,11 +34,12 @@ The cost, in every case: a dojo's own infrastructure — one background process,
 ## Docs
 
 - [Running Jean](docs/running.md) — install, and your first session
-- [Agents](docs/agents.md) — roles and sessions
-- [Messaging](docs/messaging.md) — mailboxes, delivery, replying, commenting
+- [Guarantees, soft instructions and flexibility](docs/guarantees.md) — the approach: what the code guarantees, and what is left to the agents
+- [Messaging](docs/messaging.md) — mailboxes, acknowledging with a code, announcements
+- [Tasks](docs/tasks.md) — parking and escalation, reminders, and what happens when a task goes quiet
 - [Knowledge](docs/knowledge.md) — the kinds of memory a dojo keeps, and search across them
-- [The wiki](docs/wiki.md) — memorizing, the nightly librarian, corrections, the weekly sweep
-- [CLI reference](docs/cli-reference.md)
+
+All the docs, including agents, the wiki, the CLI reference and the design's history: [docs/](docs/README.md).
 
 ## Blog posts
 

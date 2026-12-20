@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Jean is a framework for multi-agent execution with Claude Code. Agents work in parallel across separate folders, communicate through Claude Code channels, and are orchestrated by a central intelligent agent (the sensei). All state is event-sourced. See `docs/concepts.md` for the full design.
+Jean is a framework for multi-agent execution with Claude Code. Agents work in parallel across separate folders, communicate through Claude Code channels, and are orchestrated by a central intelligent agent (the sensei). All state is event-sourced. `docs/README.md` maps the docs.
 
 The system is a **domain core** — pure modules that decide, holding no I/O — behind a thin **adapter** that runs the sockets, timers, files and processes. Every decision is a function of facts the adapter composes and hands in; every effect is data the adapter performs.
 
@@ -63,24 +63,18 @@ src/
   channel/          ← Jean channel plugin (MCP server for Claude Code)
   cli/              ← CLI commands (jean infra, jean board, jean agent, ...)
 docs/
-  design.md         ← Project overview and core ideas
-  concepts.md       ← Full architecture, component design, communication patterns
-  guarantees.md     ← What the system promises: the protocol, stated as properties
-  domain-design.md  ← How the core is cut, and why each seam falls where it does
+  README.md         ← The map of the docs
+  guarantees.md     ← The approach: guarantees, soft instructions, flexibility
+  messaging.md tasks.md knowledge.md wiki.md  ← How each part works
   decisions.md      ← Alternatives considered and why they were rejected
-  research.md       ← Validated findings (channels, CLI flags, reference code)
-  roadmap.md        ← What's done, what's next
+  history/          ← Earlier designs. 2-core-redesign/ holds the spec and the
+                      domain design the code cites as "spec §N" / "design §N"
 ```
 
-## Design Docs — Read Order
+## Docs
 
-1. `docs/design.md` — start here for the big picture
-2. `docs/concepts.md` — full architecture, component design, communication patterns
-3. `docs/guarantees.md` — what the system promises, as properties you can test against
-4. `docs/domain-design.md` — how the core is cut, and why each seam falls where it does
-5. `docs/decisions.md` — why things are the way they are (alternatives rejected)
-6. `docs/research.md` — validated technical findings, reference implementation code
-7. `docs/roadmap.md` — what to build and in what order
+Read on demand, not up front: `docs/README.md` maps them; open the chapter for
+the area you are changing.
 
 **The contracts are the ground truth.** `src/domain/contracts/*.ts` carry each
 module's obligations in prose beside its types, and the docs describe them

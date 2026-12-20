@@ -17,7 +17,7 @@
  * `name` is THE identity: set at launch, carried on events, what every
  * lookup keys on. `role` is a shared CATEGORY, not an identity — two workers
  * both have role 'worker', and nothing may assume one agent per role.
- * Protocol-level since 2026-08-18: ruled into `docs/guarantees.md` §1.
+ * Protocol-level since 2026-08-18: ruled into `docs/history/2-core-redesign/spec.md` §1.
  *
  * What this file cannot enforce, and what does: nothing here checks that an
  * event's data matches its kind — the store is untyped. The resolution

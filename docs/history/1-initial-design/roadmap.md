@@ -1,5 +1,7 @@
 # Jean — Development Roadmap
 
+> **Historical.** Part of Jean's initial design, as of April to August 2026. For how Jean works now, start at [the docs](../../README.md); for how it got here, see [History](../README.md).
+
 ## Milestone 1: Channel Communication ✓
 
 **Goal**: Two Claude sessions communicate through a custom Jean channel plugin.

@@ -136,7 +136,7 @@ export function defaultPermissions(role: AgentRole, dojoRoot: string, opts: Perm
   // Wiki is library-managed: agents read freely, but only the librarian
   // (headless Claude on the consolidate-wiki trigger) may write. Direct
   // edits would create state that can't be reproduced from the event log.
-  // See docs/llm-wiki-design.md (Adaptation 5: read-write asymmetry).
+  // See docs/history/1-initial-design/llm-wiki-design.md (Adaptation 5: read-write asymmetry).
   // Workspace is sensei-managed: same asymmetry, different writer — the
   // sensei gets a scoped Edit/Write allow (it otherwise has none, so
   // workspace curation would prompt), everyone else gets a deny.

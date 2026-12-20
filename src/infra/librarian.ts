@@ -13,7 +13,7 @@
  * for skills: `<dojo>/.jean/roles/<role>/.claude/skills/<name>/SKILL.md`
  * is auto-discovered.
  *
- * See docs/llm-wiki-design.md (Adaptation 7).
+ * See docs/history/1-initial-design/llm-wiki-design.md (Adaptation 7).
  */
 
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'

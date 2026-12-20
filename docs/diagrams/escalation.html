@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Tasks — the escalation path</title>
+<!--
+  Who a task is with, as docs/tasks.md describes it. Source of truth for
+  escalation-{light,dark}.png.
+
+  Rebuild:  bun run export.ts "$PWD/escalation.html" "$PWD" escalation 1280 540
+
+  A staircase, worker at the foot. Indigo, the accountability layer's colour
+  from layers.html, carries a task up; the dashed line brings it back down.
+  Amber is spent, as everywhere, on the sensei and the human. Outside is
+  dashed because it is not part of the dojo.
+-->
+<style>
+  :root {
+    --page: #ffffff; --board: #fcfdff; --ink: #0b1220; --muted: #5b6675;
+    --edge: #c9d1dc; --flow: #4448a8; --flow-fill: #eaedfb;
+    --accent: #b06a12; --accent-fill: #fbf1e2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #05070c; --board: #0e131f; --ink: #e9edf5; --muted: #9aa5b6;
+      --edge: #2a3344; --flow: #a0a6f5; --flow-fill: #171b3d;
+      --accent: #eab866; --accent-fill: #2a1f0e;
+    }
+  }
+  html, body { margin: 0; background: var(--page); }
+  body { font: 400 15px/1.45 ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  svg { display: block; width: 1280px; height: 540px; }
+  .node { fill: var(--board); stroke: var(--edge); stroke-width: 1.5; }
+  .node.actor { fill: var(--accent-fill); stroke: var(--accent); }
+  .node.outside { fill: none; stroke: var(--muted); stroke-dasharray: 6 5; }
+  .name { fill: var(--ink); font-weight: 600; font-size: 17px; text-anchor: middle; }
+  .sub { fill: var(--muted); font-size: 13px; text-anchor: middle; }
+  .label { fill: var(--muted); font-size: 13px; text-anchor: middle; }
+  .up { fill: var(--flow); font-size: 13px; font-weight: 600; text-anchor: middle; }
+  .note { fill: var(--muted); font-size: 15px; }
+  .note.k { fill: var(--ink); }
+  .flow { fill: none; stroke: var(--flow); stroke-width: 2; }
+  .flow.back { stroke-dasharray: 6 5; }
+  .title { fill: var(--ink); font-weight: 650; font-size: 22px; }
+  .lede { fill: var(--muted); font-size: 15px; }
+</style>
+<svg viewBox="0 0 1280 540" role="img" aria-label="A staircase of four levels: worker, sensei, human, outside. The worker holds a task in progress and escalates to the sensei; the sensei runs the project and escalates to the human; the human answers and decides, and may say the task waits on something outside, like a review or a reply. A blocked task can be parked on any level above the worker: a worker parks it on the sensei, or asks the sensei to park it higher. Any level can resolve it and send it back down.">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--flow)"/></marker>
+  </defs>
+
+  <text class="title" x="56" y="64">Who a task is with</text>
+  <text class="lede" x="56" y="92">Each level escalates what it cannot decide to the one above.</text>
+
+  <!-- the notes, in the room the staircase leaves -->
+  <text class="note k" x="56" y="172">A blocked task can be parked on any level above the worker.</text>
+  <text class="note" x="56" y="196">A worker parks on the sensei, or asks the sensei to park it higher.</text>
+  <text class="note k" x="56" y="236">Any level can resolve it and send it back down.</text>
+
+  <!-- the four levels; each step is 309 right and 92 up -->
+  <rect class="node" x="56" y="426" width="240" height="72" rx="10"/>
+  <text class="name" x="176" y="456">Worker</text>
+  <text class="sub" x="176" y="476">holds it, in progress</text>
+
+  <rect class="node actor" x="365" y="334" width="240" height="72" rx="10"/>
+  <text class="name" x="485" y="364">Sensei</text>
+  <text class="sub" x="485" y="384">runs the project</text>
+
+  <rect class="node actor" x="674" y="242" width="240" height="72" rx="10"/>
+  <text class="name" x="794" y="272">Human</text>
+  <text class="sub" x="794" y="292">answers, decides</text>
+
+  <rect class="node outside" x="983" y="150" width="240" height="72" rx="10"/>
+  <text class="name" x="1103" y="180">Outside</text>
+  <text class="sub" x="1103" y="200">a review, a reply</text>
+
+  <!-- worker <-> sensei -->
+  <path class="flow" d="M250 424V370H362" marker-end="url(#a)"/>
+  <text class="up" x="307" y="360">escalates</text>
+  <path class="flow back" d="M421 408V462H299" marker-end="url(#a)"/>
+  <text class="label" x="360" y="482">resolves</text>
+
+  <!-- sensei <-> human -->
+  <path class="flow" d="M559 332V278H671" marker-end="url(#a)"/>
+  <text class="up" x="616" y="268">escalates</text>
+  <path class="flow back" d="M730 316V370H608" marker-end="url(#a)"/>
+  <text class="label" x="669" y="390">resolves</text>
+
+  <!-- human <-> outside -->
+  <path class="flow" d="M868 240V186H980" marker-end="url(#a)"/>
+  <text class="up" x="925" y="176">waits on</text>
+  <path class="flow back" d="M1039 224V278H917" marker-end="url(#a)"/>
+  <text class="label" x="978" y="298">resolves</text>
+</svg>
+</html>

@@ -1,5 +1,7 @@
 # Jean — Concepts & Design Notes
 
+> **Historical.** Part of Jean's initial design, as of April 2026. For how Jean works now, start at [the docs](../../README.md); for how it got here, see [History](../README.md).
+
 Working document. Last updated: 2026-04-04.
 
 ---
@@ -89,7 +91,7 @@ A framework for multi-agent execution where autonomous coding agents work in par
 - **Skills**: role-specific capabilities, installed as SKILL.md files
 - **Stop hook**: notifies infrastructure when agent goes idle (back at `>` prompt)
 
-The agent is just a session with skills (Claude today — the reference runtime; see [Runtime Neutrality](runtime-neutrality.md)). It doesn't have special outbound tools or communication protocols. When the sensei pings ("what happened?"), the agent replies naturally.
+The agent is just a session with skills (Claude today — the reference runtime; see [Runtime Neutrality](../../runtime-neutrality.md)). It doesn't have special outbound tools or communication protocols. When the sensei pings ("what happened?"), the agent replies naturally.
 
 ---
 
@@ -100,7 +102,7 @@ A unit of work. Has a title, description, queue, optional agent assignment.
 States: `todo → assigned → in-progress ↔ waiting → done`. Simple tasks can go directly `in-progress → done`. The `waiting` state covers tasks paused for external input (human feedback, PR review cycles, dependency on another task). Task descriptions contain the work itself — not agent environment details. The sensei routes tasks by matching agent tags to task requirements.
 
 ### Playbook
-A flow definition that tells sensei how to handle a specific type of work. Not routing (tags handle that), but process: what to do at each lifecycle stage, what to verify, when to ask the human, when to close. Lives in `.jean/playbooks/` as markdown files with SKILL.md-style frontmatter (name, description). Files are input — infrastructure watches the directory, emits events on changes (`playbook-created`, `playbook-updated`, `playbook-removed`), and derives runtime state from events via a projection. Sensei reads playbooks from the API (`GET /playbooks`, `GET /playbooks/:id`). Tasks carry an explicit `playbook` field set at creation time. Playbooks are customizable per project/user — Jean is a framework, the actual flows are project-specific. See [Playbooks](playbooks.md) for the full contract, authoring guidance, and rationale.
+A flow definition that tells sensei how to handle a specific type of work. Not routing (tags handle that), but process: what to do at each lifecycle stage, what to verify, when to ask the human, when to close. Lives in `.jean/playbooks/` as markdown files with SKILL.md-style frontmatter (name, description). Files are input — infrastructure watches the directory, emits events on changes (`playbook-created`, `playbook-updated`, `playbook-removed`), and derives runtime state from events via a projection. Sensei reads playbooks from the API (`GET /playbooks`, `GET /playbooks/:id`). Tasks carry an explicit `playbook` field set at creation time. Playbooks are customizable per project/user — Jean is a framework, the actual flows are project-specific. See [Playbooks](../../playbooks.md) for the full contract, authoring guidance, and rationale.
 
 ### Event
 All state changes are events, stored in an append-only JSONL log. Event types include task lifecycle (`task-created`, `task-status`, `task-updated`, `task-comment`), messaging (`send`, `reply`, `ack`, `nudge`), agent lifecycle and supervision (`register`, `disconnect`, `agent-idle`, `worker-status`, `agent-down`), triggers (`trigger-created`, `trigger-fired`, `trigger-removed`), and playbooks (`playbook-created`, `playbook-updated`, `playbook-removed`). Each event has an ID, stream, type, timestamp, and data payload.
@@ -109,14 +111,14 @@ All state changes are events, stored in an append-only JSONL log. Event types in
 A projection derived from the event stream. Task state is computed by applying board-related events in order (task-created, task-status, task-updated). Snapshots are taken periodically for fast startup. The board is not a file you edit — it's computed state.
 
 ### Pending Events
-A second projection tracking unacknowledged events per recipient. Every agent — sensei and workers alike — has a mailbox: the pending events addressed to it. An event is cleared from a mailbox only by its own recipient's acknowledgement, which requires an ack code issued only in a full-content fetch (read-before-clear). Announcements ("you have mail") repeat on a backoff ladder until the agent acts. This is how any agent knows what needs its attention; the full contract is [guarantees.md](guarantees.md).
+A second projection tracking unacknowledged events per recipient. Every agent — sensei and workers alike — has a mailbox: the pending events addressed to it. An event is cleared from a mailbox only by its own recipient's acknowledgement, which requires an ack code issued only in a full-content fetch (read-before-clear). Announcements ("you have mail") repeat on a backoff ladder until the agent acts. This is how any agent knows what needs its attention; the full contract is [guarantees.md](../2-core-redesign/spec.md).
 
 ### Queue
 Groups tasks by folder/worktree. One queue = one folder = one active agent.
 Multiple queues run in parallel.
 
 ### Context / Wiki
-Live project data at `.jean/context/` — what the dojo has **learned** about its world and how to work in it. Two sub-kinds: domain knowledge (findings) and convention knowledge (preferences, learned procedures). The librarian is the sole writer; agents read for decision-making. Separate from skills (skills = how agents work; wiki = what the dojo has learned). Optional ingest inbox at `.jean/raw_context/` (immutable to the librarian, Karpathy-style) when the dojo digests external documents. See [The wiki](wiki.md) for the full model.
+Live project data at `.jean/context/` — what the dojo has **learned** about its world and how to work in it. Two sub-kinds: domain knowledge (findings) and convention knowledge (preferences, learned procedures). The librarian is the sole writer; agents read for decision-making. Separate from skills (skills = how agents work; wiki = what the dojo has learned). Optional ingest inbox at `.jean/raw_context/` (immutable to the librarian, Karpathy-style) when the dojo digests external documents. See [The wiki](../../wiki.md) for the full model.
 
 ---
 
