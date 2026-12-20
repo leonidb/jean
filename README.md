@@ -44,3 +44,4 @@ All the docs, including agents, the wiki, the CLI reference and the design's his
 ## Blog posts
 
 - [Building shared memory for a team of agents](https://leonidb.github.io/building-shared-memory-for-a-team-of-agents/) — and lessons from running them for 6 months in 6 projects
+- [Messages and tasks for a team of agents](https://leonidb.github.io/messages-and-tasks-for-a-team-of-agents/) — the balance between guarantees, soft instructions and flexibility
