@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Messaging — how a message reaches an agent</title>
+<!--
+  One message, from send to acknowledgement, as docs/messaging.md describes
+  it. Source of truth for message-flow-{light,dark}.png.
+
+  Rebuild:  bun run export.ts "$PWD/message-flow.html" "$PWD" message-flow 1280 530
+
+  Indigo is the accountability layer's colour from layers.html and marks the
+  mail path. The bar on the mailbox's line is the message being pending.
+-->
+<style>
+  :root {
+    --page: #ffffff; --board: #fcfdff; --ink: #0b1220; --muted: #5b6675;
+    --edge: #c9d1dc; --flow: #4448a8; --flow-fill: #eaedfb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #05070c; --board: #0e131f; --ink: #e9edf5; --muted: #9aa5b6;
+      --edge: #2a3344; --flow: #a0a6f5; --flow-fill: #171b3d;
+    }
+  }
+  html, body { margin: 0; background: var(--page); }
+  body { font: 400 15px/1.45 ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  svg { display: block; width: 1280px; height: 530px; }
+  .node { fill: var(--board); stroke: var(--edge); stroke-width: 1.5; }
+  .node.core { fill: var(--flow-fill); stroke: var(--flow); }
+  .name { fill: var(--ink); font-weight: 600; font-size: 17px; text-anchor: middle; }
+  .sub { fill: var(--muted); font-size: 13px; text-anchor: middle; }
+  .label { fill: var(--muted); font-size: 13px; text-anchor: middle; }
+  .say { fill: var(--ink); font-size: 15px; font-weight: 600; text-anchor: middle; }
+  .note { fill: var(--muted); font-size: 14px; text-anchor: end; }
+  .note tspan.k { fill: var(--ink); font-weight: 600; }
+  .step { fill: var(--flow); }
+  .num { fill: var(--page); font-size: 12px; font-weight: 700; text-anchor: middle; }
+  .flow { fill: none; stroke: var(--flow); stroke-width: 2; }
+  .flow.back { stroke-dasharray: 6 5; }
+  .life { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .pending { fill: var(--flow-fill); stroke: var(--flow); stroke-width: 1.5; }
+  .title { fill: var(--ink); font-weight: 650; font-size: 22px; }
+  .lede { fill: var(--muted); font-size: 15px; }
+</style>
+<svg viewBox="0 0 1280 530" role="img" aria-label="A sender, an agent or the human, sends a message to the mailbox on the Jean server. The mailbox announces to the agent how many messages are waiting, and whether a human is waiting. The agent fetches them, and each comes with a code. The agent acknowledges each one with its id and code. The message stays pending for each recipient until that one acknowledges it, and is announced again and again until then. Without a fetch there is no code, so nothing to acknowledge with.">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--flow)"/></marker>
+  </defs>
+
+  <text class="title" x="56" y="64">How a message reaches an agent</text>
+  <text class="lede" x="56" y="92">An announcement says how much is waiting. The agent fetches the mail, then acknowledges it.</text>
+
+  <!-- the three parties -->
+  <rect class="node" x="56" y="150" width="220" height="64" rx="10"/>
+  <text class="name" x="166" y="178">Sender</text>
+  <text class="sub" x="166" y="198">an agent, or the human</text>
+
+  <rect class="node core" x="470" y="150" width="220" height="64" rx="10"/>
+  <text class="name" x="580" y="178">Mailbox</text>
+  <text class="sub" x="580" y="198">on the Jean server</text>
+
+  <rect class="node" x="1004" y="150" width="220" height="64" rx="10"/>
+  <text class="name" x="1114" y="178">Agent</text>
+  <text class="sub" x="1114" y="198">worker or sensei</text>
+
+  <!-- 1 send -->
+  <path class="flow" d="M278 182H467" marker-end="url(#a)"/>
+  <circle class="step" cx="310" cy="164" r="11"/>
+  <text class="num" x="310" y="168.5">1</text>
+  <text class="label" x="378" y="170">send</text>
+
+  <!-- lifelines, and the message pending on the mailbox's -->
+  <path class="life" d="M580 216V494"/>
+  <path class="life" d="M1114 216V494"/>
+  <rect class="pending" x="573" y="216" width="14" height="232" rx="3"/>
+
+  <!-- 2 announce -->
+  <path class="flow" d="M589 262H1111" marker-end="url(#a)"/>
+  <circle class="step" cx="616" cy="246" r="11"/>
+  <text class="num" x="616" y="250.5">2</text>
+  <text class="say" x="850" y="252">“3 messages waiting”</text>
+  <text class="label" x="850" y="284">only a count, and whether a human is waiting</text>
+
+  <!-- 3 fetch, and what comes back -->
+  <path class="flow" d="M1113 330H590" marker-end="url(#a)"/>
+  <circle class="step" cx="1086" cy="314" r="11"/>
+  <text class="num" x="1086" y="318.5">3</text>
+  <text class="say" x="850" y="320">fetch</text>
+  <path class="flow back" d="M589 384H1111" marker-end="url(#a)"/>
+  <text class="label" x="850" y="374">the messages, each with a code</text>
+
+  <!-- 4 acknowledge -->
+  <path class="flow" d="M1113 444H590" marker-end="url(#a)"/>
+  <circle class="step" cx="1086" cy="428" r="11"/>
+  <text class="num" x="1086" y="432.5">4</text>
+  <text class="say" x="850" y="434">acknowledge: id + code</text>
+  <text class="label" x="850" y="466">no fetch, no code: nothing to acknowledge with</text>
+
+  <!-- notes beside the pending bar -->
+  <text class="note" x="556" y="292"><tspan class="k">Pending for each recipient</tspan></text>
+  <text class="note" x="556" y="313">until that one acknowledges it.</text>
+  <text class="note" x="556" y="358"><tspan class="k">Announced again and again</tspan></text>
+  <text class="note" x="556" y="379">until then.</text>
+
+</svg>
+</html>
