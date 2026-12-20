@@ -172,7 +172,7 @@ export type ServerOptions = {
    *  supplies the bound. */
   staleAfterMs?: number
   /** The attention cadences. Injected whole so a test drives the ladder
-   *  without waiting out a two-minute quiet clock. */
+   *  without waiting out a one-minute quiet clock. */
   attention?: Partial<AttentionConfig>
   /** Start the tick timers. Off in tests by default — a suite that wants a
    *  tick calls it, and one that does not must not inherit a clock. */
@@ -280,7 +280,7 @@ function envMs(name: string, fallback: number): number {
  * whole window late.
  */
 function defaultAttention(): AttentionConfig {
-  const nudgeIntervalMs = envMs('JEAN_NUDGE_INTERVAL_MS', 120_000)
+  const nudgeIntervalMs = envMs('JEAN_NUDGE_INTERVAL_MS', 60_000)
   const backoffMs = (() => {
     const raw = process.env.JEAN_NUDGE_BACKOFF_MS
     const parsed = (raw ?? '')
