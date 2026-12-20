@@ -1,18 +1,18 @@
 # Guarantees, soft instructions and flexibility
 
-The agents in a dojo are language models. They follow instructions well but not always, they lose a turn now and then, and each new model is better at the work than the last. Jean is designed around that: every behaviour it relies on sits at one of three levels.
+The agents in a dojo are language models. They follow instructions well but not always, they lose a turn now and then, and they are expected to keep getting better with new models. Jean is designed around that: every behaviour it relies on sits at one of three levels.
 
 - **Guarantees** are enforced by the code, whatever an agent does or forgets to do.
 - **Soft instructions** are text in an agent's skills or in a playbook. Agents follow them as a rule, and the system is designed on the expectation that they do; but nothing enforces them.
 - **Flexibility** is everything else: what is left to the agents' judgment.
 
-The guarantees are deliberately few and low-level, for two reasons. Jean runs very different projects, from coding to a personal assistant, so the code guarantees that nothing is lost or forgotten but imposes no particular flow of work; flows belong to skills and [playbooks](playbooks.md). And agents keep getting better, so rules stricter than they need to be would only hold them back.
+The guarantees are deliberately few and low-level, for two reasons. Jean runs very different projects, from coding to a personal assistant, so the code guarantees that nothing is lost or forgotten but imposes no particular flow of work; flows belong to skills and [playbooks](playbooks.md). And as agents get better, rules stricter than they need to be would only hold them back.
 
 A behaviour goes into code when its failure would be silent and the code can check it: a message nobody read, a task nobody is asked about. It goes into a skill when it is a good default that an agent may need to weigh against the situation. It is left open when the right answer depends on the project or the moment. And no guarantee depends on an agent reporting its own state: the case the code must survive is the signal that never came.
 
 ## The event log
 
-Everything that happens in a dojo, every message, acknowledgement, task change and memory, is appended to one event log. Nothing in it is edited or deleted, and every piece of state, the board, each agent's mailbox and each task's history, is computed from it. So a restart loses nothing, any state can be rebuilt by replaying the log, and every clearing and every change names the agent that made it. What agents do between their calls to the server (editing files, running commands) is not in the log, and nothing relies on it being there.
+Everything that happens in a dojo, every message, acknowledgement, task change and memory, is appended to one event log. Nothing in it is edited or deleted, and every piece of state, the board, each agent's mailbox and each task's history, is computed from it. So a restart loses nothing, any state can be rebuilt by replaying the log, and every clearing and every change names the agent that made it. What agents do between their calls to the server (editing files, running commands) is not in the log, and nothing relies on it being there. See [operations on a task](tasks.md#operations) for task changes as events, and [Knowledge](knowledge.md) for the log as the dojo's memory.
 
 ## Messages
 
@@ -20,7 +20,7 @@ A message stays pending for each of its recipients until that recipient acknowle
 
 ## Tasks
 
-A parked task must name whom it waits on, the sensei, the human or something outside, and the code refuses a park that doesn't. Every parked task reminds the sensei on its blocker's clock; a worker that goes quiet holding a task in progress is asked about it after 30 minutes, and the sensei hears if it doesn't answer; and only the sensei closes a task. Those are guarantees. That a worker gets its task parked as soon as it is blocked, that the sensei passes reminders on to the human but holds them overnight, and that it snoozes a task only to a date the human named are soft instructions. Whom a task waits on, what the park note says, and when to bother the human are judgment. See [Tasks](tasks.md), in particular [parking](tasks.md#parking), [the escalation path](tasks.md#the-escalation-path) and [when a task goes quiet](tasks.md#when-a-task-goes-quiet).
+A parked task must name whom it waits on, the sensei, the human or something outside, and the code refuses a park that doesn't. Every parked task reminds the sensei on its blocker's clock; a worker that goes quiet holding a task in progress, with no mail waiting, is asked about it after 30 minutes, and the sensei hears if it doesn't answer; and only the sensei closes a task. Those are guarantees. That a worker gets its task parked as soon as it is blocked, that the sensei passes reminders on to the human but holds them overnight, and that it snoozes a task only to a date the human named are soft instructions. Whom a task waits on, what the park note says, and when to bother the human are judgment. See [Tasks](tasks.md), in particular [parking](tasks.md#parking), [the escalation path](tasks.md#the-escalation-path) and [when a task goes quiet](tasks.md#when-a-task-goes-quiet).
 
 ## Knowledge
 

@@ -6,7 +6,7 @@ Which of this the code enforces, which the agents' skills instruct, and what is 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/message-flow-dark.png">
-  <img alt="A sender, an agent or the human, sends a message to a mailbox on the Jean server. The server announces to the recipient only how many messages are waiting. The recipient fetches the messages, each with a code, and acknowledges each by id and code. A message stays pending for each recipient until that one acknowledges it, and until then it is announced again and again. Without a fetch there is no code to acknowledge with." src="diagrams/message-flow-light.png">
+  <img alt="A sender, an agent or the human, sends a message to a mailbox on the Jean server. The server announces to the recipient only how many messages are waiting, and whether a human is among their senders. The recipient fetches the messages, each with a code, and acknowledges each by id and code. A message stays pending for each recipient until that one acknowledges it, and until then it is announced again and again. Without a fetch there is no code to acknowledge with." src="diagrams/message-flow-light.png">
 </picture>
 
 ## Design principles
@@ -41,10 +41,18 @@ An agent reads its own mailbox with the `inbox` tool, in four views from cheapes
 
 - **`counts`**: how many events wait, split into **blocking** (a human is waiting) and **queued** (everything else).
 - **`summary`**, the default: one line per event, with its id, sender, age and the first line of its payload. That is enough to decide what matters now, and not enough to acknowledge anything.
-- **`grouped`**: the same lines grouped as announcements and the inbox line group them, blocking mail by sender and queued mail by type.
+- **`grouped`**: the same lines grouped, blocking mail by sender and queued mail by type.
 - **`fetch`**: the full events, each with its ack code. A fetch can be narrowed by one selector: `ids` from a summary, `from` for one blocking sender, or `type` for one queued type.
 
-Reading never clears anything, and every view answers as of the moment it is asked.
+Reading never clears anything, and every view answers as of the moment it is asked. A fetch returns each event whole, with its code:
+
+```
+{"events": [{"id": 412, "type": "send", "ts": "2026-03-04T10:42:15Z", "taskId": "12",
+  "agent": "builder", "data": {"agent": "builder", "from": "sensei", "text": "New task 12: …"},
+  "stream": "task-12", "deliveredVia": "wake", "code": "q7m2x9k4ra1v"}]}
+```
+
+`data` is the event's payload, `stream` the task or system thread it belongs to, and `deliveredVia` how the event first reached the agent: by announcement (`wake`), on the inbox line (`piggyback`) or by this fetch (`fetch`).
 
 ## Acknowledging with a code
 
@@ -56,7 +64,7 @@ ack(pairs=[{id: 412, code: "q7m2x9k4ra1v"}, {id: 415, code: "3hc8wd0n5tpe"}])
 
 The code is computed from the event's full content, and only `fetch` returns it. An id is visible in any summary, but a code is not, so an agent can't acknowledge a message it hasn't fetched. Codes replaced acknowledging "everything up to id N", which let an agent clear mail it had never read.
 
-A pair clears only when its code matches and the caller is one of the event's recipients. A pair that fails either test clears nothing and is not an error, and the rest of the batch still applies. Acknowledging the same event twice reports it as already cleared. The acknowledgement goes into the log with the agent that made it and how each event had reached that agent: by announcement, on the inbox line, or by a fetch.
+A pair clears only when its code matches and the caller is one of the event's recipients. The acknowledgement goes into the log with the agent that made it and how each event had reached that agent: by announcement, on the inbox line, or by a fetch.
 
 Acknowledging is the only way mail clears. Being announced to, reading or replying leaves it pending. The code shows that a message passed through the agent's context, not that the agent attended to it.
 
@@ -78,7 +86,7 @@ An announcement tells an agent how many events are waiting and whether a human i
   <img alt="Two timelines over forty minutes. Mail from an agent is first announced after the quiet wait since the recipient's last call; mail from a human is announced at once. Both then repeat after 2, 5 and 10 minutes, and every 10 minutes after that, until the agent acknowledges. The agent's own activity starts the clock over. Mail for an agent that is down waits and is announced when it connects again." src="diagrams/announcement-ladder-light.png">
 </picture>
 
-Nothing here asks whether an agent is busy: busy and unreachable are treated alike. What is promised is the repetition, not that any one announcement turns into a turn.
+Nothing here asks whether an agent is busy or has stopped: both are announced to the same way. What is promised is the repetition, not that any one announcement turns into a turn.
 
 ### The inbox line
 

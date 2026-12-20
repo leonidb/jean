@@ -16,7 +16,7 @@
 - [Playbooks](playbooks.md): recipes for a kind of task in a given dojo
 - [Runtime neutrality](runtime-neutrality.md): why agents aren't assumed to be Claude, and where the boundary sits
 
-## Contributing
+## Contributors
 
 - The contracts in [`src/domain/contracts/`](../src/domain/contracts/) are the ground truth for every mechanism: each module's obligations in prose beside its types, with a conformance suite. Where a doc and a contract disagree, the contract is right.
 - [Decisions](decisions.md): design choices, the alternatives considered, and why they were rejected

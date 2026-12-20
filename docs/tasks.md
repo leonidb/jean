@@ -18,13 +18,13 @@ Which of this the code enforces, which the agents' skills instruct, and what is 
 A task has a title, a description, a queue, an optional playbook, the agent that holds it, and a status:
 
 ```
-todo → assigned → in-progress ⇄ waiting → done
-                                         → cancelled
+todo → assigned → in-progress ⇄ waiting
+in-progress or waiting → done | cancelled
 ```
 
-A task can also start directly (`todo → in-progress`), be cancelled before it starts, and be closed from `waiting` without being resumed. There is no move from `todo` or `assigned` to `waiting`: a task nobody has started has nobody to be blocked on. `done` and `cancelled` are final.
+A task can also start directly (`todo → in-progress`) and be cancelled before it starts. It is closed from `in-progress`, or from `waiting` without being resumed. There is no move from `todo` or `assigned` to `waiting`: a task nobody has started has nobody to be blocked on. `done` and `cancelled` are final.
 
-The sensei creates tasks, assigns them, and moves them through every status. A worker can read the board, comment on a task and reply to the sensei about it, and it can make one move: park its own in-progress task on the sensei, the next level up, when it is blocked. Parking on the human or on something outside is the sensei's, and so is closing a task: a worker can't close one, not even its own. The human's own commands (`jean task …`) are not restricted.
+The sensei creates tasks, assigns them, and moves them through every status. A worker can read the board, comment on a task and reply to the sensei about it, and it can make one move: park its own in-progress task on the sensei, the next level up, when it is blocked. Parking on the human or on something outside is the sensei's, and so is closing a task: a worker can't close one, not even its own.
 
 ## Parking
 
@@ -92,18 +92,18 @@ A task is event-sourced: every operation appends an event to the dojo's log, and
 | Reassign, or change the description | `PATCH /tasks/<id>` | `task-updated` | the sensei |
 | Change status, including parking | `PATCH /tasks/<id>/status` | `task-status` | the sensei; a worker, to park its own task on the sensei |
 | Hand off a parked task | `POST /tasks/<id>/handoff` | `task-blocked` | the sensei |
-| Revert the last status change | `POST /tasks/<id>/revert`, `jean task undo` | `task-reverted` | the sensei, the human |
+| Revert the last status change | `POST /tasks/<id>/revert` | `task-reverted` | the sensei |
 | Comment | the `comment` tool | `task-comment` | any agent |
 | Subscribe or unsubscribe an agent | `POST /tasks/<id>/subscribe`, `/unsubscribe` | `task-subscribed`, `task-unsubscribed` | the sensei |
 | Remind | the server, on the blocker's clock | `task-reminder` | the server |
 
 **Revert** steps a task back to the status it had before the current one, for a task closed or moved by mistake. It never lands on `waiting`, because a park needs a blocker only its parker can name; it steps past it to the status before, and a task that should be parked again is parked afresh.
 
-Every agent reads tasks through `GET /tasks?status=&queue=` and `GET /tasks/<id>?include=comments,messages,playbook`, which returns the task with its curated comments, its full correspondence and its playbook. `jean board` and `jean task log <id>` show the same from the terminal.
+Every agent reads tasks through `GET /tasks?status=&queue=` and `GET /tasks/<id>?include=comments,messages,playbook`, which returns the task with its curated comments, its full correspondence and its playbook. From the terminal, `jean board` lists the board and `jean task log <id>` shows a task's events.
 
 ## Who hears about a task
 
-Each task has a set of **subscribers**, and every event on the task goes to each subscriber's mailbox, except its author's. On creation the server subscribes the task's owner and the sensei; on reassignment it subscribes the new owner. Nothing unsubscribes automatically, and commenting doesn't subscribe: any other change to the set is an explicit operation.
+Each task has a set of **subscribers**, and every change and comment on the task (its creation, status changes, updates and comments) goes to each subscriber's mailbox, except its author's. On creation the server subscribes the task's owner and the sensei; on reassignment it subscribes the new owner. Nothing unsubscribes automatically, and commenting doesn't subscribe: any other change to the set is an explicit operation.
 
 ## Defaults
 
