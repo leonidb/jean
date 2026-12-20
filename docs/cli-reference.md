@@ -20,6 +20,18 @@ Configures a directory that's already there as an agent, rather than creating on
 ### `jean agent start <name>`
 Launches `<name>` as a Claude Code session wired to the dojo. Requires the channel registered (`jean setup`) and the dojo's infrastructure running (`jean infra start`).
 
+### `jean agent list`
+Lists the dojo's agents.
+
+### `jean agent tag <name> [tags...] [--remove]`
+Shows an agent's tags, adds the tags given, or removes them with `--remove`. Tags name the work an agent is suited to, and the sensei routes tasks by them.
+
+### `jean agent remove <name> [--force] [--keep]`
+Removes an agent and its directory. It refuses while the agent's worktree has uncommitted changes, unless `--force` is given. `--keep` removes only Jean's configuration and keeps the directory.
+
+### `jean send <agent> <message>`
+Puts a message in an agent's mailbox, where it is announced like any other mail; an agent that is down hears about it when it connects. See [Messaging](messaging.md).
+
 ### `jean infra start` / `jean infra stop`
 Starts or stops the dojo's infrastructure — the event log, the mailbox and the HTTP API behind every agent connection, `jean board` and `jean task log`. `start` binds the dojo's port (allocated at `jean dojo init`, overridable with `JEAN_PORT`) and detaches; `stop` reads its PID file and signals it directly.
 
@@ -28,3 +40,6 @@ Lists every task, grouped by status.
 
 ### `jean task log <id>`
 Shows one task's event history — created, assigned, sent, replied — in order. Comments are not among the event types it prints.
+
+### `jean task undo <id>`
+Reverts the task's most recent status change. See [Tasks](tasks.md#operations).

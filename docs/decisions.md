@@ -26,6 +26,8 @@ Why Claude session won: Needs to interpret agent state, apply playbook logic, ma
 
 ## 3. Agent communication: Active vs passive
 
+> **Superseded** by [the core redesign](#25-the-core-redesign-august-2026): see [Messaging](messaging.md) and [Tasks](tasks.md) for how this works now.
+
 **Chosen: Passive (agent just works and stops)**
 
 Alternatives considered:
@@ -235,6 +237,8 @@ Why message-thread attribution won: the `taskId` is already known at deliver tim
 
 ## 19. Autonomous sensei wake-ups: always on; noise control at the event source
 
+> **Superseded** by [the core redesign](#25-the-core-redesign-august-2026): see [Messaging](messaging.md) and [Tasks](tasks.md) for how this works now.
+
 **Chosen: no config flag. Any event that enters `pending` wakes an idle sensei; any trigger targeting the sensei delivers.**
 
 Prior iteration introduced `autoNudge: boolean` (default `false`) to suppress autonomous wake-ups, on the theory that an unreliable sensei does net damage when woken too often.
@@ -267,6 +271,8 @@ Why `task-reverted` as a distinct event won: small DAG stays comprehensible (`to
 **Semantics: stack-pop.** Handler rebuilds the status stack from the task's event stream and reverts to one level below current. Repeated calls unwind further. Cannot re-reach already-popped states (would be "redo," not undo).
 
 ## 21. Idle events are diagnostic; `waiting` ≠ busy
+
+> **Superseded** by [the core redesign](#25-the-core-redesign-august-2026): see [Messaging](messaging.md) and [Tasks](tasks.md) for how this works now.
 
 **Chosen: `agent-idle` events record to history only, not to the pending bucket. `waiting` status no longer counts as busy.**
 
@@ -310,8 +316,23 @@ Why strip-on-success won: our server returns structured JSON on both paths (`{ta
 
 ## 24. Multi-agent attention contract: superseded by the guarantees spec (2026-08-15)
 
-**Chosen: `docs/guarantees.md` (task 065) is the authority on mailbox, acknowledgement, and supervision semantics.** Where an earlier entry in this log describes those mechanisms differently, the earlier entry records what was true when it was decided, and the spec records what is required now.
+**Chosen: the guarantees spec, now [history/2-core-redesign/spec.md](history/2-core-redesign/spec.md), is the authority on mailbox, acknowledgement, and supervision semantics.** Where an earlier entry in this log describes those mechanisms differently, the earlier entry records what was true when it was decided, and the spec records what is required now.
 
 What changed relative to the world earlier entries describe: pending is no longer the sensei's queue but per-agent mailboxes — the set of unacknowledged (recipient, event) pairs, with acknowledgement state independent per recipient (no agent's ack can consume another's mail); ack requires the content-derived code AND that the caller is a recipient, and the clearing record names the acker; every event kind declares a resolution function for its recipients, possibly empty (an empty resolution is history, not mail); supervision probes before any verdict, reports to the sensei only (machines never message the human, per task 069), and every down-report gets a matching recovery report.
 
 Entries this touches rather than voids: #3 (workers now actively report via `reply`/`comment` — the passive model was retired with the Events API transition), #19 ("any event that enters pending wakes an idle sensei" — the set-of-events-as-policy idea survives, but the mailbox is per-agent now and resolution functions carry the policy), #21 (agent-idle as diagnostic — unchanged, and now stated in the spec's resolution table as an empty-resolution kind).
+
+## 25. The core redesign (August 2026)
+
+Around August 2026 the core was rebuilt against a written specification and a design for cutting decisions out of I/O ([The core redesign](history/2-core-redesign/README.md)). What was decided, and has held since with refinements:
+
+- **Nothing waits on an agent reporting its own state.** The Stop hook and the idle signal were retired. Liveness is read from an agent's own calls to the server, and a missed announcement is answered by repetition, not by a better signal.
+- **A mailbox entry per recipient.** Each event's recipients are resolved when it is created, mail is never addressed to its author, and each recipient clears its own entry, so one agent's acknowledgement can't consume another's mail.
+- **Acknowledgement by a code from a full read.** Acknowledging "everything up to N" was retired; the code is computed from the event's content and only a fetch returns it.
+- **Priority decides interruption.** Human mail is announced at once, mail between agents after a quiet wait, and repeats follow a ladder that never shrinks and never stops while mail is pending. The inbox line rides every response.
+- **A park names its blocker.** Waiting requires `sensei`, `human` or `external`; a snooze slows reminders to daily and never silences them; moving a parked task between levels is its own operation. Reminders go to the sensei, and a human blocker is reminded daily, not hourly: a person doesn't answer faster for being asked more often.
+- **The board stays in the sensei's hand.** A worker can park its own task on the sensei; every other move, and closing, is the sensei's.
+- **Check quiet work, not quiet agents.** Only an agent holding work in progress, with no mail waiting, is asked about it after a quiet spell; mail already waiting is its own reminder. Every report that an agent is down or stuck gets a matching report when it is back.
+- **Decisions in a pure core, written by two hands.** Every rule lives in a domain module with no I/O, behind an adapter that composes facts and performs effects; each module's contract and its implementation are written by different hands.
+
+See [Messaging](messaging.md) and [Tasks](tasks.md) for the design as it stands.
