@@ -77,7 +77,7 @@ An announcement tells an agent how many events are waiting and whether a human i
 ```
 
 - **Human mail is announced at once**, when it arrives.
-- **Mail from agents waits for a quiet moment.** It is first announced once the recipient has made no call to the server for the quiet wait, two minutes by default. Any call counts: sending, reading or acknowledging. An agent in the middle of an exchange isn't interrupted, and a burst of messages gets one announcement. An agent that has been quiet that long already is told at once.
+- **Mail from agents waits for a quiet moment.** It is first announced once the recipient has made no call to the server for the quiet wait, one minute by default. Any call counts: sending, reading or acknowledging. An agent in the middle of an exchange isn't interrupted, and a burst of messages gets one announcement. An agent that has been quiet that long already is told at once.
 - **Repeats.** While anything stays unacknowledged, the announcement comes again after 2, 5 and 10 minutes, and then every 10 minutes for as long as it takes. The repeats never stop while mail is pending, so a missed announcement is followed by another.
 - **The agent's own activity starts the clock over.** An agent that acts is not being ignored, so the next announcement waits for it to go quiet again.
 
@@ -120,7 +120,7 @@ When to stop and read is the agent's call: an announcement says how much is wait
 
 | Setting | Default | Environment variable |
 |---|---|---|
-| Quiet wait before mail from agents is first announced | 2 minutes | `JEAN_NUDGE_INTERVAL_MS` |
+| Quiet wait before mail from agents is first announced | 1 minute | `JEAN_NUDGE_INTERVAL_MS` |
 | Repeats while mail stays unacknowledged; the last one repeats | 2, 5, 10 minutes | `JEAN_NUDGE_BACKOFF_MS` (comma-separated) |
 
 The repeats must not shrink: each one is at least as long as the one before.
