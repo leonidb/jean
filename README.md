@@ -19,6 +19,8 @@ New to Jean? Start with [your first session](docs/running.md#your-first-session)
 
 Four layers, each resting on the one below, make up the stack: an **event log** that keeps everything that happened, **knowledge** the dojo searches, **accountability** for who owes the next move, and **agents** who act on it. You take part at every layer.
 
+What the code guarantees is kept small and deliberate, and the rest is left to the agents' skills and their judgment ([Guarantees, soft instructions and flexibility](docs/guarantees.md)). A message stays in its recipient's mailbox, and keeps being announced, until the recipient acknowledges it with a code it only gets by reading it ([Messaging](docs/messaging.md)). A task is always with someone: it is either being worked on, or it names whom it waits on and the sensei is reminded about it ([Tasks](docs/tasks.md)).
+
 ## Compared to the alternatives
 
 **A single Claude Code session** is simpler, and needs nothing extra to run. It can spawn subagents and background tasks, but they report into that one conversation, in one terminal. A dojo's agents are separate, long-running sessions, each with its own mailbox and its own working directory, passing work between them through a sensei that keeps the record — with a durable log anyone with access can read back. That log survives whether or not the session that produced it is still open.
