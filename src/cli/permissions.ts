@@ -25,7 +25,7 @@
 
 import { homedir } from 'node:os'
 import { isAbsolute, relative, resolve } from 'node:path'
-import type { AgentRole } from '../infra/protocol.ts'
+import type { AgentRole } from '../domain/contracts/vocabulary.ts'
 
 export type Permissions = {
   allow: string[]

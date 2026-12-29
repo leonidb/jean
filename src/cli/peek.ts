@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { resolve } from 'node:path'
 import { agents } from '../domain/agents/index.ts'
 import type { Task } from '../domain/contracts/tasks.ts'
-import { eventFormat } from '../domain/events/index.ts'
+import { eventFormat, events as logEvents } from '../domain/events/index.ts'
 import { tasks } from '../domain/tasks/index.ts'
 import { createStore, jsonlBackend, type StoredEvent } from '../es/index.ts'
 
@@ -27,6 +27,8 @@ export type PeekResult = {
   events: StoredEvent[] // filtered, ordered by id ascending
   cursor: { lastEventId: number; eventsSince?: number }
   agents: string[] // union of discoverable agent names (registry + event history)
+  /** A newer Jean wrote the log, so what this version doesn't know is missing. */
+  isNewer: boolean
 }
 
 export type PeekOpts = {
@@ -38,43 +40,25 @@ type CursorFile = {
   cursors: Record<string, { lastEventId: number; lastPeekAt: string }>
 }
 
-// Events worth surfacing in the default output. Mirrors `jean task log`'s
-// filter — administrative noise (ack, register/disconnect, nudge) is excluded.
+/** Worth a look by default. The rest is how the mail gets around. */
 const SIGNIFICANT_EVENT_TYPES = new Set([
   'task-created',
   'task-status',
-  'task-reverted',
+  'task-handed',
   'task-updated',
   'task-comment',
   'send',
-  'reply',
   'agent-idle',
+  'worker-status',
   'trigger-fired',
   'permission-request',
-  // A worker going down/stuck/recovered, and the report that reaches the
-  // human, are exactly what someone peeking at a dojo wants to see. BOTH
-  // names: `agent-down` is what the system writes now, `agent-unresponsive`
-  // is what the logs of any dojo older than this week still hold, and this
-  // command exists to read those.
-  'worker-status',
-  'agent-down',
-  'agent-unresponsive',
 ])
 
-/**
- * Every agent name an event MENTIONS — which is not who wrote it.
- *
- * Discovery asks "who does this dojo know about", and the answer includes
- * agents that only ever registered: a dojo whose workers connected and sat
- * idle has a roster and no speech. `resolution.authorOf` deliberately answers
- * `nobody` for `register` (nobody speaks by arriving) and for the reports a
- * worker is the SUBJECT of rather than the author — correct for routing, and
- * exactly wrong here. So this reads the fields that carry a name.
- */
-function namesIn(event: StoredEvent): string[] {
-  const d = (event.data ?? {}) as Record<string, unknown>
-  const named = [d.agent, d.from, d.to, d.subject]
-  return named.filter((n): n is string => typeof n === 'string' && n.length > 0)
+/** Every agent that an event names, also one that only ever connected. */
+function namesIn({ type, data }: StoredEvent): string[] {
+  const { agent, from } = Object(data) as Record<string, unknown>
+  // In a `task-status`, `from` is a status.
+  return [agent, type === 'send' && from].filter((name): name is string => typeof name === 'string' && name !== '')
 }
 
 // ── Core read ─────────────────────────────────────────────────────
@@ -138,7 +122,7 @@ export async function peekDojo(targetPath: string, opts: PeekOpts = {}): Promise
 
   // Agent names: the board's owners plus every name the log mentions.
   const agentSet = new Set<string>()
-  for (const t of board.tasks) if (t.agent) agentSet.add(t.agent)
+  for (const { owner } of board.tasks) if (owner) agentSet.add(owner)
   for (const e of all) for (const name of namesIn(e)) agentSet.add(name)
 
   return {
@@ -150,6 +134,7 @@ export async function peekDojo(targetPath: string, opts: PeekOpts = {}): Promise
       eventsSince: opts.sinceId !== undefined ? all.filter((e) => e.id > opts.sinceId!).length : undefined,
     },
     agents: [...agentSet].sort(),
+    isNewer: logEvents.newerFormat(all) !== undefined,
   }
 }
 
@@ -201,17 +186,17 @@ export function formatPeekPretty(result: PeekResult): string {
     arr.push(t)
     byStatus.set(t.status, arr)
   }
-  const statusOrder = ['in-progress', 'waiting', 'assigned', 'todo', 'done', 'cancelled']
+  const statusOrder = ['in-progress', 'waiting', 'todo', 'done', 'cancelled']
   const summary = statusOrder
     .filter((s) => byStatus.has(s))
     .map((s) => `${byStatus.get(s)!.length} ${s}`)
     .join(', ')
   lines.push('')
   lines.push(`${BOLD}Board${RESET} — ${summary || 'empty'}`)
-  for (const status of ['in-progress', 'waiting', 'todo', 'assigned']) {
+  for (const status of ['in-progress', 'waiting', 'todo']) {
     for (const t of byStatus.get(status) ?? []) {
-      const agent = t.agent ? ` ${DIM}(${t.agent})${RESET}` : ''
-      lines.push(`  ${DIM}${status}${RESET} ${t.id} ${t.title}${agent}`)
+      const by = t.owner ? ` ${DIM}(${t.owner})${RESET}` : ''
+      lines.push(`  ${DIM}${status}${RESET} ${t.id} ${t.title}${by}`)
     }
   }
 
@@ -252,18 +237,16 @@ function formatEventLine(e: StoredEvent): string {
       return `${DIM}${t}${RESET} task-created ${e.stream.slice(5)} ${truncate(String(d.title ?? ''), 60)}`
     case 'task-status':
       return `${DIM}${t}${RESET} task-status ${e.stream.slice(5)} ${d.from} → ${d.to}`
-    case 'task-reverted':
-      return `${DIM}${t}${RESET} task-reverted ${e.stream.slice(5)} → ${d.to}`
+    case 'task-handed':
+      return `${DIM}${t}${RESET} task-handed ${e.stream.slice(5)} → ${agent ?? 'nobody'}`
     case 'task-comment':
       return `${DIM}${t}${RESET} comment ${e.stream.slice(5)} ${agent ?? ''} ${text ?? ''}`
     case 'send':
-      return `${DIM}${t}${RESET} send ${d.from} → ${d.to} ${text ?? ''}`
-    case 'reply':
-      return `${DIM}${t}${RESET} reply ${agent ?? ''} ${text ?? ''}`
+      return `${DIM}${t}${RESET} send ${d.from}${agent ? ` → ${agent}` : ''}: ${text ?? ''}`
     case 'agent-idle':
       return `${DIM}${t}${RESET} idle ${agent ?? ''}`
     case 'trigger-fired':
-      return `${DIM}${t}${RESET} trigger-fired ${d.id ?? ''}`
+      return `${DIM}${t}${RESET} trigger-fired ${d.triggerId ?? ''}`
     case 'permission-request':
       return `${DIM}${t}${RESET} permission ${agent ?? ''} ${d.tool ?? ''}`
     default:

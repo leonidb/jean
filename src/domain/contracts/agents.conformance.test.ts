@@ -211,13 +211,13 @@ describe('session classification — a hint, honestly derived', () => {
 describe('duplicate sessions — keep the incumbent, expressed over plain values', () => {
   const base = { name: 'worker-a', role: 'worker' as const, orchestratorConnected: false }
 
-  test('live incumbent + different session → refuse the newcomer and notify the orchestrator once', () => {
+  test('live incumbent + different session → refuse the newcomer', () => {
     const verdict = agents.decideRegistration({
       ...base,
       sessionId: 's2',
       incumbent: { sessionId: 's1', live: true },
     })
-    expect(verdict).toEqual({ kind: 'refuse-duplicate', notifyOrchestrator: true })
+    expect(verdict).toEqual({ kind: 'refuse-duplicate' })
   })
 
   test('same session reconnecting → replace cleanly', () => {
@@ -251,18 +251,18 @@ describe('duplicate sessions — keep the incumbent, expressed over plain values
       ...base,
       incumbent: { sessionId: 's1', live: true },
     })
-    expect(noNewcomerId).toEqual({ kind: 'refuse-duplicate', notifyOrchestrator: true })
+    expect(noNewcomerId).toEqual({ kind: 'refuse-duplicate' })
     const noIncumbentId = agents.decideRegistration({
       ...base,
       sessionId: 's2',
       incumbent: { live: true },
     })
-    expect(noIncumbentId).toEqual({ kind: 'refuse-duplicate', notifyOrchestrator: true })
+    expect(noIncumbentId).toEqual({ kind: 'refuse-duplicate' })
     const bothIdless = agents.decideRegistration({
       ...base,
       incumbent: { live: true },
     })
-    expect(bothIdless).toEqual({ kind: 'refuse-duplicate', notifyOrchestrator: true })
+    expect(bothIdless).toEqual({ kind: 'refuse-duplicate' })
   })
 
   test('PRECEDENCE: reserved beats the incumbent path — a replayed pre-rule log cannot admit "infra" (085 report, gap 2)', () => {

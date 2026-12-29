@@ -1,9 +1,9 @@
 /** HTTP: who calls, which address, and the answer (`contracts/http.ts`). */
 
+import { addressOf } from '../domain/commands/address.ts'
 import { type Fields, readFields } from '../domain/commands/fields.ts'
 import { commands } from '../domain/commands/index.ts'
 import { OBJECT } from '../domain/commands/kinds.ts'
-import type { ToolName } from '../domain/contracts/commands.ts'
 import type { Call } from '../domain/contracts/core.ts'
 import type { HttpError } from '../domain/contracts/http.ts'
 import type { AgentName } from '../domain/contracts/vocabulary.ts'
@@ -49,18 +49,8 @@ export async function readRequest(req: Request): Promise<Asked> {
 type Tool = Call['tool']
 
 const TOOLS = new Map((['worker', 'sensei'] as const).flatMap(commands.toolsFor).map((tool) => [tool.name, tool]))
-const OWN_ADDRESS: Partial<Record<ToolName, string>> = {
-  get_task: 'GET /tasks/<id>',
-  list_tasks: 'GET /tasks',
-  search: 'GET /context/search',
-  inbox: 'GET /inbox',
-  ack: 'POST /ack',
-  memorize: 'POST /context/memorize',
-}
 const TOOL_AT = new Map(
-  [...TOOLS.keys()].flatMap((name): [string, Tool][] =>
-    name === 'infra' ? [] : [[OWN_ADDRESS[name] ?? `POST /commands/${name}`, name]],
-  ),
+  [...TOOLS.keys()].flatMap((name): [string, Tool][] => (name === 'infra' ? [] : [[addressOf(name), name]])),
 )
 
 /** `/triggers/morning/fire` is `/triggers/<id>/fire` with the id "morning". */
@@ -140,7 +130,7 @@ const WRITTEN: ReadonlySet<string> = new Set(['title', 'description', 'text', 'n
 export function plainFieldsOf(request: Asked): Readonly<Record<string, unknown>> | undefined {
   const tool = TOOL_AT.get(`${request.method} ${request.path}`)
   const given = fieldsOf(request, true)
-  if (tool === undefined || tool in OWN_ADDRESS || given === undefined) return undefined
+  if (tool === undefined || !request.path.startsWith('/commands/') || given === undefined) return undefined
   const names = Object.keys(TOOLS.get(tool)?.inputSchema.properties ?? {})
   return Object.fromEntries(Object.entries(given).filter(([name]) => names.includes(name) && !WRITTEN.has(name)))
 }

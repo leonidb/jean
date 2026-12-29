@@ -119,8 +119,7 @@ jean infra status                      # show running state
                                        # cannot reach itself on loopback
 
 # Start an agent
-jean agent start <name>                # or manually:
-cd <agent-dir> && claude --dangerously-load-development-channels server:jean
+jean agent start <name>
 
 # CLI commands (run from anywhere in the dojo tree)
 jean board                             # kanban view

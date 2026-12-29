@@ -103,6 +103,13 @@ export const pairs = (id: string, code: string): Kind => ({
   wrong: () => 'Every message needs its `id` and its `code`. Nothing was cleared.',
 })
 
+/** Without the "/" it could name another server. */
+export const API_PATH: Kind = {
+  ...TEXT,
+  read: (given) => (isText(given) && given.startsWith('/') ? given : undefined),
+  wrong: (field) => `\`${field}\` starts with "/", such as "/agents".`,
+}
+
 export const OBJECT: Kind = {
   schema: { type: 'object' },
   read: (given) => (typeof given === 'object' && given !== null && !Array.isArray(given) ? given : undefined),

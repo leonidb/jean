@@ -3,6 +3,7 @@
 import type { CommandsContract, Tool, ToolName, Tools } from '../contracts/commands.ts'
 import { type Field, quoted, readFields } from './fields.ts'
 import {
+  API_PATH,
   IDS,
   type Kind,
   NUMBER,
@@ -215,7 +216,7 @@ const TOOLS: { readonly [N in ToolName]: Definition<keyof Tools[N] & string> } =
       'Call Jean\'s HTTP API for what has no tool of its own: `GET /agents` for who is connected, `GET /playbooks` and `/playbooks/<id>`, `GET /permissions`, and triggers. `POST /triggers` creates one that sends `prompt` to `agent`: regularly with `cron`, such as "0 8 * * 1-5" in this machine\'s time zone, or once with `at`, such as 2027-01-15T09:00:00+01:00. You can name it with `id`. `GET /triggers` lists them, `POST /triggers/<id>/fire` fires one now, and `DELETE /triggers/<id>` removes it. Responses above ~48KB are truncated.',
     fields: {
       method: must(oneOf('GET', 'POST', 'PATCH', 'DELETE'), 'What to do there: `GET` only reads.'),
-      path: must(TEXT, 'API path starting with "/", such as "/agents".'),
+      path: must(API_PATH, 'API path starting with "/", such as "/agents".'),
       body: may(OBJECT, 'The fields for a `POST` or `PATCH`, as a JSON object.'),
     },
   },

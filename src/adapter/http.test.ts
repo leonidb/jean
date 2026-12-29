@@ -247,6 +247,7 @@ describe('a refusal', () => {
       '/history has no field `taskID`. Its fields: taskId, stream, last, raw, diagnostics.',
     ],
     ['GET', '/history?taskId=7', undefined, 404, NOT_THERE, 'unknown-task'],
+    ['GET', '/history?taskId=seven', undefined, 400, '`taskId` is a whole number.'],
     ['GET', '/history?last=many', undefined, 400, '`last` is a whole number.'],
     [
       'GET',

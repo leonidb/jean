@@ -59,7 +59,7 @@ From the event log and `.jean/activity.jsonl` next to it, the exact sequence of 
 
 **`after` is the last event in the state that the line's announcement or answer was made from**: Jean had taken in every event up to it, and none after it. So a line comes after that event and before the next one, and lines with the same number stand in their order. The time doesn't give the order, since several things can happen in one millisecond.
 
-Apart from the reason for an error, no line holds the text of a message or an answer: that follows from the call and the events before it. What comes from outside the two files can't be reproduced, such as the wiki, whether another dojo can be reached, or what the agent's session says by itself. Nor do they show which of two sessions with the same name made a call, a call without a name, such as one from the terminal, or what was handed over just before a crash.
+Apart from the reason for an error, no line holds the text of a message or an answer: that follows from the call and the events before it. What comes from outside the two files can't be reproduced, such as the wiki, whether another dojo can be reached, or what the agent's session says by itself. Nor do they show which of two sessions with the same name made a call, a call that isn't an agent's, such as one from the terminal, or what was handed over just before a crash.
 
 Jean only writes this file. Nothing is computed from it, and if it is deleted or a line can't be written, nothing else changes. It is kept as long as the event log, and goes along when the dojo moves to another machine.
 

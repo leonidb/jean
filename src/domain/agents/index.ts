@@ -206,9 +206,8 @@ const decideRegistration = (cmd: RegistrationCommand): RegistrationVerdict => {
     // Both are clean replacements rather than conflicts.
     if (!cmd.incumbent.live || sameSession) return { kind: 'replace' }
     // A live incumbent under a different session is the real duplicate. Keep
-    // the incumbent — it may be mid-task — and notify the orchestrator, which
-    // is the human's only visible surface for the rejection.
-    return { kind: 'refuse-duplicate', notifyOrchestrator: true }
+    // the incumbent — it may be mid-task.
+    return { kind: 'refuse-duplicate' }
   }
 
   // 3. ONE ORCHESTRATOR PER DOJO. Reached only when there is no incumbent to

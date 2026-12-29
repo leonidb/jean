@@ -17,7 +17,7 @@
  *   jean agent tag <name> [tags..] [--remove]   View or manage tags
  *   jean agent remove <name> [--force] [--keep] Remove an agent
  *   jean task log <id>                          Show task event history
- *   jean task undo <id> [--actor <name>]        Revert the most recent status change
+ *   jean task set <id> <status> [options]       Change a task's status
  *   jean playbook list                          List loaded playbooks
  *   jean infra start                            Start infrastructure server
  *   jean infra stop                             Stop infrastructure server
@@ -43,6 +43,14 @@ import {
 import { homedir } from 'node:os'
 import { basename, dirname, relative, resolve, sep } from 'node:path'
 import pkg from '../../package.json' with { type: 'json' }
+import { commands } from '../domain/commands/index.ts'
+import type { TaskAnswer } from '../domain/contracts/commands.ts'
+import type { HttpError, RecentMemories } from '../domain/contracts/http.ts'
+import type { PlaybookSummary } from '../domain/contracts/playbooks.ts'
+import type { Task } from '../domain/contracts/tasks.ts'
+import type { Trigger } from '../domain/contracts/triggers.ts'
+import type { AgentRole } from '../domain/contracts/vocabulary.ts'
+import { statusWords, timeWords } from '../domain/words.ts'
 import {
   CONFIG_SCHEMA,
   getByPath,
@@ -101,17 +109,27 @@ function discoverInfraUrl(): string {
   return `http://127.0.0.1:${port}`
 }
 
-async function infraFetch(path: string, init?: RequestInit): Promise<Response> {
+/** Asks the server, as `cli`. What it refuses ends the command, with its reason. */
+async function ask<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const url = discoverInfraUrl()
-  try {
-    return await fetch(`${url}${path}`, init)
-  } catch {
+  const res = await fetch(`${url}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', 'x-jean-agent': 'cli', 'x-jean-version': pkg.version },
+    ...(body && { body: JSON.stringify(body) }),
+  }).catch(() => {
     console.error('Could not connect to Jean infrastructure. Is it running?')
     console.error(`  Expected at: ${url}`)
     console.error(`  Start with:  jean infra start`)
     process.exit(1)
-  }
+  })
+  const answer = await res.json()
+  if (res.ok) return answer as T
+  console.error((answer as HttpError).error)
+  process.exit(1)
 }
+
+/** Bun's own confirm() takes "y" and not "yes". */
+const isYes = (question: string): boolean => /^y(es)?$/i.test(prompt(`${question} [y/N]`)?.trim() ?? '')
 
 // ── Terminal colors ────────────────────────────────────────────────
 const RESET = '\x1b[0m'
@@ -221,9 +239,7 @@ function cmdSetup() {
   console.log(
     `  ${DIM}'jean agent start' loads it with --dangerously-load-development-channels server:jean and sets JEAN_AGENT;`,
   )
-  console.log(
-    `  only launched agents (JEAN_AGENT set) register — role/tags come from the worktree's .jean-agent.json.${RESET}`,
-  )
+  console.log(`  a session that wasn't started this way stays out.${RESET}`)
 }
 
 // ── Librarian ─────────────────────────────────────────────────────
@@ -308,36 +324,20 @@ function cmdLibrarianSetup() {
 // ── Commands ───────────────────────────────────────────────────────
 
 async function cmdBoard() {
-  const res = await infraFetch('/board')
-  const board = (await res.json()) as { tasks: Array<Record<string, string>> }
-
-  if (board.tasks.length === 0) {
+  const { tasks } = await ask<{ tasks: readonly Task[] }>('/board')
+  if (tasks.length === 0) {
     console.log('Board is empty.')
     return
   }
-
-  const groups: Record<string, Array<Record<string, string>>> = {}
-  for (const task of board.tasks) {
-    const status = task.status ?? 'unknown'
-    groups[status] ??= []
-    // biome-ignore lint/style/noNonNullAssertion: initialized by ??= above
-    groups[status]!.push(task)
-  }
-
-  const statusOrder = ['todo', 'assigned', 'in-progress', 'waiting', 'done', 'cancelled']
-  for (const status of statusOrder) {
-    const tasks = groups[status]
-    if (!tasks?.length) continue
-
+  for (const status of ['todo', 'in-progress', 'waiting', 'done', 'cancelled']) {
+    const there = tasks.filter((task) => task.status === status)
+    if (there.length === 0) continue
     const label = status.toUpperCase()
-    const color = statusColor(status)
-    console.log(`\n${color}── ${label} ${'─'.repeat(Math.max(0, 40 - label.length))}${RESET}`)
-
-    for (const t of tasks) {
-      const agent = t.agent ? ` (${t.agent})` : ''
-      const queue = t.queue ? ` [${t.queue}]` : ''
-      const playbook = t.playbook ? ` 📋${t.playbook}` : ''
-      console.log(`  ${DIM}${t.id}${RESET} ${t.title}${DIM}${agent}${queue}${playbook}${RESET}`)
+    console.log(`\n${statusColor(status)}── ${label} ${'─'.repeat(Math.max(0, 40 - label.length))}${RESET}`)
+    for (const { id, title, owner, waitingUntil, playbook } of there) {
+      const by = owner ? ` (${owner})` : ''
+      const until = waitingUntil ? ` until ${timeWords(waitingUntil)}` : ''
+      console.log(`  ${DIM}${id}${RESET} ${title}${DIM}${by}${until}${playbook ? ` 📋${playbook}` : ''}${RESET}`)
     }
   }
   console.log()
@@ -385,6 +385,7 @@ async function cmdPeek(args: string[]) {
     writeCursor(callerDojo, result.target.path, result.cursor.lastEventId)
   }
 
+  if (result.isNewer) console.error('A newer Jean wrote this log. What this version does not know is missing here.')
   console.log(asJson ? formatPeekJson(result) : formatPeekPretty(result))
 }
 
@@ -545,56 +546,32 @@ async function cmdSend(agent?: string, text?: string) {
     process.exit(1)
   }
 
-  const res = await infraFetch('/send', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ to: agent, from: 'cli', text }),
-  })
-  const result = (await res.json()) as { delivered?: boolean; queued?: boolean }
-
-  // Dojo agents queue (delivery unification, 2026-08-11): the message sits in
-  // the target's mailbox and infra announces it — connected now or on its next
-  // connect. Adapter targets (the bridge, peers) still answer delivered/not.
-  if (result.queued) {
-    console.log(`Message queued for "${agent}" — infra will announce it (now if connected, else on reconnect).`)
-  } else if (result.delivered) {
-    console.log(`Message sent to "${agent}".`)
-  } else {
-    console.log(`No agent or peer named "${agent}" is known here. Nothing was sent — check the name (jean agent list).`)
-  }
+  const { text: said } = await ask<{ text: string }>('/send', 'POST', { from: 'cli', to: agent, text })
+  console.log(said)
 }
 
-async function cmdStatus() {
-  const [infoRes, eventsRes] = await Promise.all([infraFetch('/status'), infraFetch('/events')])
-  const info = (await infoRes.json()) as { agents: Array<{ name: string }> }
-  const eventsData = (await eventsRes.json()) as {
-    events: Array<{ ts: string; type: string; agent?: string; detail?: string }>
-  }
+/** An event as `/history` shows it, with whom or what it is about beside it. */
+type HistoryRow = { type: string; ts: string; agent?: string; data: Record<string, unknown> }
 
-  const agentNames = info.agents.map((a) => a.name)
+async function cmdStatus() {
+  const { agents } = await ask<{ agents: { name: string }[] }>('/status')
+  const { events } = await ask<{ events: HistoryRow[] }>('/history?last=10')
+
   console.log(`\n${BOLD}Jean Infrastructure${RESET}`)
   console.log(`  URL: ${discoverInfraUrl()}`)
-  console.log(`  Connected agents: ${agentNames.length ? agentNames.join(', ') : '(none)'}`)
-
-  if (eventsData.events.length) {
-    console.log(`\n${BOLD}Recent Events${RESET}`)
-    const recent = eventsData.events.slice(-10)
-    for (const e of recent) {
-      const time = e.ts.slice(11, 19)
-      const agent = e.agent ? ` ${e.agent}` : ''
-      const detail = e.detail ? ` — ${e.detail}` : ''
-      console.log(`  ${DIM}${time}${RESET} ${e.type}${agent}${detail}`)
-    }
+  console.log(`  Connected agents: ${agents.map(({ name }) => name).join(', ') || '(none)'}`)
+  if (events.length > 0) console.log(`\n${BOLD}Recent Events${RESET}`)
+  for (const { ts, type, agent = '' } of events) {
+    console.log(`  ${DIM}${ts.slice(11, 19)}${RESET} ${type} ${agent}`)
   }
   console.log()
 }
 
 async function cmdPermissions(agent?: string) {
   const qs = agent ? `?agent=${encodeURIComponent(agent)}` : ''
-  const res = await infraFetch(`/permissions${qs}`)
-  const { permissions } = (await res.json()) as {
+  const { permissions } = await ask<{
     permissions: Record<string, Record<string, { count: number; samples: Record<string, unknown>[] }>>
-  }
+  }>(`/permissions${qs}`)
 
   if (Object.keys(permissions).length === 0) {
     console.log('No permission requests recorded yet.')
@@ -661,45 +638,19 @@ async function cmdContextRecent(args: string[]) {
   if (since) params.set('since', since)
   const qs = params.toString() ? `?${params.toString()}` : ''
 
-  const res = await infraFetch(`/context/recent${qs}`)
-  const data = (await res.json()) as {
-    cursor: { lastEventId: number; lastConsolidatedAt?: string } | null
-    events: Array<{
-      id: number
-      ts: string
-      agent: string
-      role: string
-      text: string
-      scope: string
-      taskId?: string
-    }>
-  }
-
+  const data = await ask<RecentMemories>(`/context/recent${qs}`)
   if (useJson) {
     console.log(JSON.stringify(data, null, 2))
     return
   }
 
-  const cursorLine = data.cursor
-    ? `${DIM}Last consolidated: ${data.cursor.lastConsolidatedAt ?? 'unknown'} (through event #${data.cursor.lastEventId})${RESET}`
-    : `${DIM}No consolidator cursor — librarian has not run yet.${RESET}`
-
-  console.log()
-  console.log(cursorLine)
-  console.log(`${DIM}${data.events.length} pending memorize event(s):${RESET}`)
-  console.log()
-
-  if (data.events.length === 0) {
-    console.log(`  ${DIM}(empty queue — nothing waiting for the librarian)${RESET}`)
-    console.log()
-    return
-  }
-
-  for (const ev of data.events) {
-    const taskTag = ev.taskId ? ` ${DIM}task-${ev.taskId}${RESET}` : ''
-    const scopeTag = ev.scope === 'user' ? ` ${DIM}[user]${RESET}` : ''
-    console.log(`  ${BOLD}#${ev.id}${RESET} ${DIM}${ev.ts}${RESET} ${BOLD}${ev.agent}${RESET}${scopeTag}${taskTag}`)
-    const lines = ev.text.split('\n')
+  const { cursor, events } = data
+  const isIn = cursor.lastEventId > 0 ? `through event #${cursor.lastEventId}` : 'nothing yet'
+  console.log(`\n${DIM}In the wiki: ${isIn}. Waiting for the librarian: ${events.length}${RESET}\n`)
+  for (const { id, ts, agent, taskId, text } of events) {
+    const task = taskId === undefined ? '' : ` ${DIM}task-${taskId}${RESET}`
+    console.log(`  ${BOLD}#${id}${RESET} ${DIM}${ts}${RESET} ${BOLD}${agent}${RESET}${task}`)
+    const lines = text.split('\n')
     for (const line of lines.slice(0, 2)) console.log(`    ${line}`)
     if (lines.length > 2) console.log(`    ${DIM}...${RESET}`)
     console.log()
@@ -730,89 +681,27 @@ async function cmdTrigger(args: string[]) {
 }
 
 async function cmdTriggerAdd(args: string[]) {
-  const cron = flagValue(args, '--cron')
-  const at = flagValue(args, '--at')
-  const agent = flagValue(args, '--agent')
-  const prompt = flagValue(args, '--prompt')
-  const id = flagValue(args, '--id')
-  const kind = flagValue(args, '--kind')
-  const model = flagValue(args, '--model')
-  const retriesRaw = flagValue(args, '--retries')
-
-  if (!agent || !prompt) {
-    console.error(
-      'Usage: jean trigger add --agent <name> --prompt "..." [--cron "..."|--at "..."] [--id <id>] [--kind agent|headless] [--model <model>] [--retries N]',
-    )
-    process.exit(1)
-  }
-  if (!cron && !at) {
-    console.error('Must specify --cron or --at')
-    process.exit(1)
-  }
-  if (kind !== undefined && kind !== 'agent' && kind !== 'headless') {
-    console.error(`Invalid --kind "${kind}". Must be 'agent' or 'headless'.`)
-    process.exit(1)
-  }
-  let retries: number | undefined
-  if (retriesRaw !== undefined) {
-    retries = Number.parseInt(retriesRaw, 10)
-    if (Number.isNaN(retries) || retries < 0 || retries > 10) {
-      console.error('--retries must be an integer between 0 and 10')
-      process.exit(1)
-    }
-  }
-
-  const res = await infraFetch('/triggers', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      ...(id && { id }),
-      ...(cron && { cron }),
-      ...(at && { at }),
-      agent,
-      prompt,
-      ...(kind && { kind }),
-      ...(model && { model }),
-      ...(retries !== undefined && { retries }),
-      actor: 'cli',
-    }),
+  const retries = flagValue(args, '--retries')
+  const trigger = await ask<Trigger>('/triggers', 'POST', {
+    id: flagValue(args, '--id'),
+    agent: flagValue(args, '--agent'),
+    prompt: flagValue(args, '--prompt'),
+    cron: flagValue(args, '--cron'),
+    at: flagValue(args, '--at'),
+    kind: flagValue(args, '--kind'),
+    model: flagValue(args, '--model'),
+    retries: retries && Number(retries),
   })
-  if (!res.ok) {
-    const err = (await res.json()) as { error: string }
-    console.error(`Error: ${err.error}`)
-    process.exit(1)
-  }
-  const trigger = (await res.json()) as {
-    id: string
-    cron?: string
-    at?: string
-    kind?: string
-    model?: string
-    retries?: number
-  }
   console.log(`${GREEN}Trigger "${trigger.id}" created.${RESET}`)
   if (trigger.cron) console.log(`  Schedule: ${trigger.cron}`)
   if (trigger.at) console.log(`  Fires at: ${trigger.at}`)
-  console.log(`  Agent:    ${agent}${trigger.kind === 'headless' ? ' (headless)' : ''}`)
+  console.log(`  Agent:    ${trigger.agent}${trigger.kind === 'headless' ? ' (headless)' : ''}`)
   if (trigger.model) console.log(`  Model:    ${trigger.model}`)
   if (trigger.retries) console.log(`  Retries:  ${trigger.retries}`)
 }
 
 async function cmdTriggerList() {
-  const res = await infraFetch('/triggers')
-  const { triggers } = (await res.json()) as {
-    triggers: Array<{
-      id: string
-      cron?: string
-      at?: string
-      agent: string
-      prompt: string
-      status: string
-      actor: string
-      lastFiredAt?: string
-    }>
-  }
-
+  const { triggers } = await ask<{ triggers: readonly Trigger[] }>('/triggers')
   if (triggers.length === 0) {
     console.log('No triggers configured.')
     return
@@ -835,13 +724,8 @@ async function cmdTriggerRemove(id?: string) {
     process.exit(1)
   }
 
-  const res = await infraFetch(`/triggers/${encodeURIComponent(id)}`, { method: 'DELETE' })
-  if (!res.ok) {
-    const err = (await res.json()) as { error: string }
-    console.error(`Error: ${err.error}`)
-    process.exit(1)
-  }
-  console.log(`Trigger "${id}" removed.`)
+  const { text } = await ask<{ text: string }>(`/triggers/${encodeURIComponent(id)}`, 'DELETE')
+  console.log(text)
 }
 
 async function cmdTriggerFire(id?: string) {
@@ -850,13 +734,8 @@ async function cmdTriggerFire(id?: string) {
     process.exit(1)
   }
 
-  const res = await infraFetch(`/triggers/${encodeURIComponent(id)}/fire`, { method: 'POST' })
-  if (!res.ok) {
-    const err = (await res.json()) as { error: string }
-    console.error(`Error: ${err.error}`)
-    process.exit(1)
-  }
-  console.log(`Trigger "${id}" fired.`)
+  const { text } = await ask<{ text: string }>(`/triggers/${encodeURIComponent(id)}/fire`, 'POST')
+  console.log(text)
 }
 
 // ── Task subcommands ─────────────────────────────────────────────
@@ -867,41 +746,66 @@ async function cmdTask(args: string[]) {
     case 'log':
       await cmdTaskLog(args[1])
       break
-    case 'undo':
-      await cmdTaskUndo(args[1], args.slice(2))
+    case 'set':
+      await cmdTaskSet(args.slice(1))
       break
     default:
-      console.error('Usage: jean task <log|undo> <id>')
+      console.error('Usage: jean task <log|set> <id>')
       process.exit(1)
   }
 }
 
-async function cmdTaskUndo(id: string | undefined, opts: string[]) {
-  if (!id) {
-    console.error('Usage: jean task undo <id> [--actor <name>]')
+async function cmdTaskSet(args: string[]) {
+  const [id, to] = args
+  if (!id || !to) {
+    console.error(
+      'Usage: jean task set <id> <status> [--on human|external] [--note <text>] [--until <time>] [--from <status>]',
+    )
     process.exit(1)
   }
-  const actor = flagValue(opts, '--actor') ?? 'cli'
-  const res = await infraFetch(`/tasks/${id}/revert`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ actor }),
-  })
-  const body = (await res.json()) as {
-    error?: string
-    id?: string
-    status?: string
-    reverted?: { from: string; to: string }
-  }
-  if (!res.ok || body.error) {
-    console.error(`Error: ${body.error ?? res.statusText}`)
+  const from = flagValue(args, '--from')
+  if (from === undefined && !process.stdin.isTTY) {
+    console.error('Nobody can answer here. Say with `--from` which status the task is in now.')
     process.exit(1)
   }
-  if (body.reverted) {
-    console.log(`Reverted task ${id}: ${body.reverted.from} → ${body.reverted.to}`)
-  } else {
-    console.log(`Reverted task ${id}. Status: ${body.status}`)
+  const task = from === undefined ? await ask<TaskAnswer>(`/tasks/${encodeURIComponent(id)}`) : undefined
+  const change = {
+    taskId: /^\d+$/.test(id) ? Number(id) : id,
+    from: from ?? task?.status,
+    to,
+    waitingFor: flagValue(args, '--on'),
+    waitingNote: flagValue(args, '--note'),
+    waitingUntil: flagValue(args, '--until'),
   }
+  // Before the question, so that nobody says yes to what is refused then.
+  const checked = commands.check('set_task_status', change, { role: undefined })
+  if (!checked.ok) {
+    console.error(checked.text)
+    process.exit(1)
+  }
+  if (task) {
+    const { title, status, statusSince, owner, waitingFor } = task
+    const since = new Date(statusSince).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+    const stands = `${status === 'todo' ? 'in todo' : statusWords(status, waitingFor)} since ${since}`
+    console.log(`Task ${task.id} "${title}" is ${stands}, and ${owner ?? 'nobody'} owns it.`)
+    if (!isYes(`Set it to ${statusWords(to, change.waitingFor)}?`)) {
+      console.log('Nothing was changed.')
+      return
+    }
+  }
+  const { text } = await ask<{ text: string }>('/commands/set_task_status', 'POST', change)
+  console.log(text)
+}
+
+/** What `jean task log` shows of an event. A kind that isn't here isn't shown. */
+const LOGGED: Record<string, (data: Record<string, unknown>) => unknown[]> = {
+  'task-created': ({ title, actor }) => [title, actor && `(by ${actor})`],
+  'task-status': ({ from, to, actor, waitingNote }) => [`${from} → ${to}`, actor && `by ${actor}`, waitingNote],
+  'task-handed': ({ agent, actor, note }) => [`→ ${agent ?? 'nobody'}`, actor && `by ${actor}`, note],
+  'task-updated': ({ actor, ...changed }) => [Object.keys(changed).join(', '), actor && `by ${actor}`],
+  // An old `reply` doesn't say to whom.
+  send: ({ from, agent, text }) => [`${from}${agent ? ` → ${agent}` : ''}:`, text],
+  'permission-request': ({ tool }) => [tool],
 }
 
 async function cmdTaskLog(id?: string) {
@@ -909,79 +813,18 @@ async function cmdTaskLog(id?: string) {
     console.error('Usage: jean task log <id>')
     process.exit(1)
   }
-
-  // Pad to 3 digits if numeric
-  const taskId = /^\d+$/.test(id) ? id.padStart(3, '0') : id
-
-  const res = await infraFetch(`/history?taskId=${encodeURIComponent(taskId)}&diagnostics=true`)
-  const { events } = (await res.json()) as {
-    events: Array<{
-      id: number
-      type: string
-      ts: string
-      agent?: string
-      data: { text?: string; from?: string; to?: string; status?: string; [k: string]: unknown }
-    }>
-  }
-
-  if (events.length === 0) {
-    console.log(`No events for task ${taskId}.`)
-    return
-  }
-
-  const meaningful = events.filter((e) =>
-    [
-      'task-created',
-      'task-status',
-      'task-updated',
-      'send',
-      'reply',
-      'human-interaction',
-      'permission-request',
-    ].includes(e.type),
-  )
-
-  console.log(`\n${BOLD}Task ${taskId}${RESET} — ${meaningful.length} events\n`)
-
-  for (const e of meaningful) {
-    const time = e.ts.slice(0, 16).replace('T', ' ')
-    const color = eventColor(e.type)
-    const label = e.type.padEnd(18)
-    const agent = e.agent ? ` ${DIM}${e.agent}${RESET}` : ''
-
-    let detail = ''
-    if (e.type === 'task-created') {
-      const actor = e.data.actor ? ` (by ${e.data.actor})` : ''
-      detail = ((e.data.title as string) ?? '') + actor
-    } else if (e.type === 'task-status') {
-      const actor = e.data.actor ? ` by ${e.data.actor}` : ''
-      detail = `${e.data.from} → ${e.data.to}${actor}`
-    } else if (e.type === 'task-updated') {
-      const parts: string[] = []
-      if (e.data.agent) parts.push(`agent=${e.data.agent}`)
-      if (e.data.description) parts.push('description updated')
-      if (e.data.actor) parts.push(`by ${e.data.actor}`)
-      detail = parts.join(', ')
-    } else if (e.type === 'send' || e.type === 'reply' || e.type === 'human-interaction') {
-      const text = e.data.text ?? ''
-      const lines = text
-        .split('\n')
-        .filter((l: string) => l.trim())
-        .slice(0, 3)
-      const truncated = lines.map((l: string) => (l.length > 120 ? `${l.slice(0, 117)}...` : l))
-      if (text.split('\n').filter((l: string) => l.trim()).length > 3) truncated.push('...')
-      detail = truncated.join('\n')
-    } else if (e.type === 'permission-request') {
-      detail = `${e.data.tool ?? '?'}`
+  const { events } = await ask<{ events: HistoryRow[] }>(`/history?taskId=${encodeURIComponent(id)}&diagnostics=true`)
+  const shown = events.filter(({ type }) => type in LOGGED)
+  console.log(`\n${BOLD}Task ${Number(id)}${RESET} — ${shown.length} events\n`)
+  for (const { ts, type, agent, data } of shown) {
+    const time = ts.slice(0, 16).replace('T', ' ')
+    console.log(`  ${DIM}${time}${RESET} ${eventColor(type)}${type.padEnd(18)}${RESET} ${DIM}${agent ?? ''}${RESET}`)
+    const detail = LOGGED[type]?.(data).filter(Boolean).join(' ') ?? ''
+    const lines = detail.split('\n').filter((line) => line.trim())
+    for (const line of lines.slice(0, 3)) {
+      console.log(`  ${DIM}  ${line.length > 120 ? `${line.slice(0, 117)}...` : line}${RESET}`)
     }
-
-    console.log(`  ${DIM}${time}${RESET} ${color}${label}${RESET}${agent}`)
-    if (detail) {
-      const lines = detail.split('\n').slice(0, 3)
-      for (const line of lines) {
-        console.log(`  ${DIM}  ${line}${RESET}`)
-      }
-    }
+    if (lines.length > 3) console.log(`  ${DIM}  ...${RESET}`)
   }
   console.log()
 }
@@ -994,10 +837,8 @@ function eventColor(type: string): string {
       return '\x1b[33m' // yellow
     case 'send':
       return '\x1b[34m' // blue
-    case 'reply':
+    case 'task-handed':
       return '\x1b[32m' // green
-    case 'human-interaction':
-      return '\x1b[35m' // magenta
     case 'permission-request':
       return '\x1b[31m' // red
     default:
@@ -1295,7 +1136,6 @@ async function cmdDojoInit(args: string[]) {
   // Core directories
   mkdirSync(resolve(jeanDir, 'playbooks'), { recursive: true })
   mkdirSync(resolve(jeanDir, 'context'), { recursive: true })
-  mkdirSync(resolve(jeanDir, 'sessions'), { recursive: true })
 
   // Skill hierarchy
   mkdirSync(resolve(jeanDir, '.claude', 'skills'), { recursive: true })
@@ -1394,7 +1234,6 @@ async function cmdDojoInit(args: string[]) {
   console.log(`      playbooks/       ${DIM}← flow definitions${RESET}`)
   console.log(`      context/         ${DIM}← shared project context${RESET}`)
   console.log(`      workspace/       ${DIM}← sensei's own repo (state + records)${RESET}`)
-  console.log(`      sessions/        ${DIM}← agent session handles${RESET}`)
   console.log(`      jean.config.json ${DIM}← configuration${RESET}`)
   console.log()
   if (librarianProvisioned) {
@@ -2240,13 +2079,8 @@ async function cmdDojoExport(args: string[]) {
     if (process.stdin.isTTY !== true) {
       abort('Not a terminal — pass --yes to export non-interactively.')
     }
-    // Bun's confirm() itself only accepts a bare y/Y — measured: typing
-    // "yes" returns false and cancels, despite the [y/N] confirm() shows.
-    // prompt() plus our own match accepts either.
-    const answer = prompt(
-      'Commit what you want kept — uncommitted work is not guaranteed to travel. Proceed with export? [y/N]',
-    )
-    if (!answer || !/^y(es)?$/i.test(answer.trim())) {
+    const question = 'Commit what you want kept — uncommitted work is not guaranteed to travel. Proceed with export?'
+    if (!isYes(question)) {
       abort('Export cancelled.')
     }
   }
@@ -2276,7 +2110,6 @@ async function cmdDojoExport(args: string[]) {
     anchor('.jean/.headless'),
     anchor('.jean/.consolidator/runs'),
     anchor('.jean/.consolidator/staging'),
-    anchor('.jean/sessions'),
     anchor('.jean/infra.pid'),
     anchor('.jean/infra.port'),
     anchor('.jean/infra.log*'),
@@ -2718,6 +2551,16 @@ async function cmdInfraStop() {
 
   try {
     process.kill(pid, 'SIGTERM')
+    // It finishes what it is doing first, and until then a new one can't start.
+    const end = Date.now() + (Number(process.env.JEAN_STOP_TIMEOUT_MS) || 10_000)
+    while (isProcessAlive(pid)) {
+      if (Date.now() > end) {
+        console.error(`Infrastructure was asked to stop, but it is still running (pid ${pid}).`)
+        console.error(`  Its log: ${resolve(dataDir, 'infra.log')}`)
+        process.exit(1)
+      }
+      await Bun.sleep(50)
+    }
     console.log(`Infrastructure stopped (pid ${pid}).`)
   } catch {
     console.log(`Process ${pid} not found. Cleaning up stale PID file.`)
@@ -2766,17 +2609,7 @@ async function cmdPlaybook(args: string[]) {
 }
 
 async function cmdPlaybookList() {
-  const res = await infraFetch('/playbooks')
-  const { playbooks } = (await res.json()) as {
-    playbooks: Array<{
-      id: string
-      name: string
-      description: string
-      hash: string
-      updatedAt: string
-    }>
-  }
-
+  const { playbooks } = await ask<{ playbooks: readonly PlaybookSummary[] }>('/playbooks')
   if (playbooks.length === 0) {
     console.log('No playbooks loaded.')
     return
@@ -2826,11 +2659,9 @@ function cmdAgent(args: string[]) {
 
 // ── Agent helpers ─────────────────────────────────────────────────
 
-import type { AgentRole } from '../infra/protocol.ts'
 import { defaultPermissions, mergePermissions } from './permissions.ts'
 
-/** Roles users can add via `jean agent add`. A subset of AGENT_ROLES from
- *  protocol.ts: 'peer' is registered via `jean peer add`, and 'librarian'
+/** Roles users can add via `jean agent add`: 'peer' is registered via `jean peer add`, and 'librarian'
  *  is infra-spawned via `jean librarian setup`. */
 const USER_ADDABLE_ROLES: readonly AgentRole[] = ['worker', 'sensei', 'user']
 
@@ -3056,9 +2887,6 @@ function addNew(name: string, role: AgentRole, tags: string[], useWorktree: bool
   if (tags.length) console.log(`  Tags:     ${tags.join(', ')}`)
   console.log(`\nTo start:`)
   console.log(`  jean agent start ${name}`)
-  console.log(
-    `\n${DIM}Or manually: cd ${name} && JEAN_AGENT=${name} claude ${agentLaunchFlags(agentDir)} --dangerously-load-development-channels server:jean${RESET}`,
-  )
 }
 
 function addExisting(targetPath: string, role: AgentRole, tags: string[]) {
@@ -3089,9 +2917,6 @@ function addExisting(targetPath: string, role: AgentRole, tags: string[]) {
   if (tags.length) console.log(`  Tags: ${tags.join(', ')}`)
   console.log(`\nTo start:`)
   console.log(`  jean agent start ${name}`)
-  console.log(
-    `\n${DIM}Or manually: cd ${targetPath} && JEAN_AGENT=${name} claude ${agentLaunchFlags(targetPath)} --dangerously-load-development-channels server:jean${RESET}`,
-  )
 }
 
 function writeJeanConfig(agentDir: string, name: string, role: AgentRole, tags: string[], dojoRoot: string) {
@@ -3552,18 +3377,11 @@ function cmdAgentStart(name?: string) {
 
   console.log(`Starting agent "${name}" in ${agent.path}...`)
   const flags = agentLaunchFlags(agent.path).split(' ')
-  // Identity via env is REQUIRED, not redundant: the channel registers a session
-  // into the dojo ONLY when JEAN_AGENT is set (see IS_LAUNCHED_AGENT in
-  // src/channel/server.ts). A `.jean-agent.json` file in the worktree is
-  // deliberately NOT sufficient — the channel is registered machine-wide, so any
-  // stray `claude`/`claude -p` whose cwd is this worktree would otherwise read the
-  // file and register as this agent, colliding with the real one. CC propagates
-  // this process env to the stdio MCP servers it spawns; the channel reads
-  // JEAN_AGENT/JEAN_ROLE/JEAN_DOJO from it (role/tags still fall back to the file).
-  // Do NOT drop JEAN_AGENT — without it the agent loads the channel but never registers.
+  // The environment is what makes the session this agent: the plugin is loaded into every
+  // session on the machine, and one that only happens to be in this folder must stay out.
   const result = Bun.spawnSync(['claude', ...flags, '--dangerously-load-development-channels', 'server:jean'], {
     cwd: agent.path,
-    env: agentLaunchEnv(process.env, { name, role: agent.role, dojoRoot, agentDir: agent.path }),
+    env: agentLaunchEnv(process.env, { name, role: agent.role, dojoRoot }),
     stdin: 'inherit',
     stdout: 'inherit',
     stderr: 'inherit',
@@ -3609,7 +3427,11 @@ Commands:
                                               Memorize events not yet consolidated into the wiki
 
   jean task log <id>                          Show task event history
-  jean task undo <id> [--actor <name>]        Revert the most recent status change
+  jean task set <id> <status> [options]       Change a task's status; asks first
+    --on <party>      For waiting: human or external
+    --note <text>     For waiting: what it needs
+    --until <time>    For waiting: when to come back to it, such as 2027-01-15T09:00:00+01:00
+    --from <status>   The status it is in now; then it doesn't ask
   jean playbook list                          List loaded playbooks
 
   jean trigger add [options]                  Create a scheduled trigger
@@ -3653,8 +3475,6 @@ function statusColor(status: string): string {
   switch (status) {
     case 'todo':
       return '\x1b[36m' // cyan
-    case 'assigned':
-      return '\x1b[34m' // blue
     case 'in-progress':
       return '\x1b[33m' // yellow
     case 'waiting':

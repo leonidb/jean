@@ -108,7 +108,8 @@
  *                     a list of ids, such as [412, 415]." An empty one is wrong too.
  *                     "`title` is text." "`messages` is true or false." "`files` is
  *                     a list of full paths, such as ["/tmp/login.png"]." "`body` is
- *                     a JSON object."
+ *                     a JSON object." "`path` starts with "/", such as "/agents"."
+ *                     Without the "/" it could name another server
  *   a wrong time      "`waitingUntil` needs a time with its offset, such as
  *                     2027-01-15T09:00:00+01:00." Without the offset the server
  *                     would have to guess the time zone. The same for a day that

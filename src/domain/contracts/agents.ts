@@ -84,9 +84,8 @@
  *
  * Two processes fighting for one name: if the incumbent's transport is live
  * and the newcomer carries a different sessionId, the INCUMBENT is kept —
- * the newcomer is refused and told to stop reconnecting, and the
- * orchestrator is notified once (the human's only visible surface for the
- * rejection). A dead incumbent, or the same sessionId reconnecting, is
+ * the newcomer is refused and told to stop reconnecting, and each of its calls
+ * says why (`http.ts`). A dead incumbent, or the same sessionId reconnecting, is
  * replaced cleanly. Expressed entirely over plain values — the 073 ruling
  * that connection events are domain facts, honoured.
  *
@@ -128,9 +127,8 @@ export type RegistrationVerdict =
   /** Same session or dead incumbent: close the old entry, admit this one. */
   | { kind: 'replace' }
   | { kind: 'refuse-reserved' }
-  /** Keep the incumbent; tell the newcomer to stop; notify the orchestrator
-   *  once — the effect is data, the shell delivers it. */
-  | { kind: 'refuse-duplicate'; notifyOrchestrator: true }
+  /** Keep the incumbent; tell the newcomer to stop. */
+  | { kind: 'refuse-duplicate' }
   | { kind: 'refuse-second-orchestrator' }
 
 export type IdleReport = { kind: 'ok' } | { kind: 'stale-session'; current: string } | { kind: 'not-connected' }

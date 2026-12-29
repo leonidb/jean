@@ -54,7 +54,6 @@ describe('jean dojo init', () => {
     // Core directories
     expect(existsSync(resolve(dojo, '.jean', 'playbooks'))).toBe(true)
     expect(existsSync(resolve(dojo, '.jean', 'context'))).toBe(true)
-    expect(existsSync(resolve(dojo, '.jean', 'sessions'))).toBe(true)
     expect(existsSync(resolve(dojo, '.jean', '.claude', 'skills'))).toBe(true)
 
     // Framework skills shipped
@@ -116,7 +115,6 @@ describe('jean dojo init', () => {
     expect(exitCode).toBe(0)
 
     // Mechanical scaffolding still happens
-    expect(existsSync(resolve(dojo, '.jean', 'sessions'))).toBe(true)
     expect(existsSync(resolve(dojo, '.jean', 'context', 'readme.md'))).toBe(true)
     expect(existsSync(resolve(dojo, '.jean', 'jean.config.json'))).toBe(true)
     expect(existsSync(resolve(dojo, '.jean', 'roles', 'sensei', '.claude', 'skills', 'jean-sensei', 'SKILL.md'))).toBe(

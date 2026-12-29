@@ -182,6 +182,7 @@ describe('a wrong call is refused with the reason', () => {
     ['infra', { method: 'PUT', path: '/agents' }, '`method` is GET, POST, PATCH or DELETE.'],
     ['infra', { method: 'POST', path: '/triggers', body: '{}' }, '`body` is a JSON object.'],
     ['infra', { method: 'POST', path: '/triggers', body: [] }, '`body` is a JSON object.'],
+    ['infra', { method: 'GET', path: '@example.com/agents' }, '`path` starts with "/", such as "/agents".'],
   ]
   for (const [name, given, text] of WRONG) {
     test(`${name} ${JSON.stringify(given)}`, () => expect(said(name, given)).toBe(text))

@@ -18,12 +18,12 @@ Two, and both are isolatable — the agent *protocol* stays neutral.
 
 **1. Inbound push (the channel adapter) — essentially one line:**
 
-- `src/channel/server.ts:98` — declares the `experimental: { 'claude/channel': {} }` capability.
-- `src/channel/server.ts:303` — inbound push: an infra `deliver` becomes `notifications/claude/channel`, which Claude Code injects into the running session as a new turn.
+- `src/channel/server.ts` declares the `experimental: { 'claude/channel': {} }` capability.
+- The same file pushes: an infra `deliver` becomes `notifications/claude/channel`, which Claude Code injects into the running session as a new turn.
 
 (Documented mechanism: [research.md](history/1-initial-design/research.md) § Claude Code Channels.) Everything else in the plugin — the HTTP calls, the MCP tool definitions (`send`/`comment`/`memorize`/`ack`/`infra`), registration — is neutral. The channel plugin is best understood as **one runtime adapter**, not infrastructure.
 
-**2. The headless-trigger spawner.** `src/infra/server.ts` runs one-shot `claude -p` for triggers (e.g. librarian consolidation) via `spawnHeadless` + `probeAnthropicAPI` — genuinely Claude-specific code living in `src/infra/`. It's a *second* coupling, in trigger execution rather than the agent-membership path; a non-Claude trigger runtime would need its own spawner here. Naming it honestly: the agent protocol is neutral, but trigger execution is not yet.
+**2. The headless-trigger spawner.** `src/infra/librarian.ts` runs one-shot `claude -p` for triggers (e.g. librarian consolidation) via `spawnHeadless` + `probeAnthropicAPI` — genuinely Claude-specific code living in `src/infra/`. It's a *second* coupling, in trigger execution rather than the agent-membership path; a non-Claude trigger runtime would need its own spawner here. Naming it honestly: the agent protocol is neutral, but trigger execution is not yet.
 
 ## The runtime-adapter contract
 

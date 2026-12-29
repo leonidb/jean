@@ -69,8 +69,39 @@
  * role `user`, shows what is delivered, and sends with `POST /send`, where `from` is
  * its name.
  *
+ * ── THE PLUGIN ──
+ *
+ * What an agent sees of all this. The plugin decides nothing: it lists the tools of the
+ * agent's role, sends each call with its fields as they are to the tool's address, and
+ * shows the answer: `text` if there is one, otherwise the JSON, and for a refusal
+ * `error`, marked as an error. The inbox line comes after it, as a paragraph of its
+ * own. Only what `infra` answers is cut, after 48,000 characters, and says so:
+ * "[truncated: 1200 more characters]"
+ *
+ * A call that gets no answer is an error too:
+ *
+ *   no server running     "Jean isn't running for this dojo, so nothing was done.
+ *                         `jean infra start` starts it."
+ *   the answer never came "Jean didn't answer: <reason>. Look whether it was done
+ *                         before you try again."
+ *   a refused session     the reason from the `error` frame, on every call. A second
+ *                         session of the same name would otherwise read the mail of the
+ *                         first
+ *
+ * `infra` has no address of its own, so what is wrong with its own fields the plugin
+ * says itself, without an inbox line.
+ *
+ * ANY OTHER SESSION NOTICES NOTHING OF JEAN. The plugin is loaded into every session of
+ * Claude Code on the machine, also into one that only happens to be in an agent's
+ * folder. Without `JEAN_AGENT`, which `jean agent start` sets, it has no tools and no
+ * instructions, and never registers.
+ *
+ * An agent's registers when its client is ready to hear, or after half a minute without a
+ * sign of that, and again, with the same `sessionId`, whenever the connection was
+ * lost, but never after an `error`.
+ *
  * What the types cannot enforce, and what does: the shell's own tests,
- * `src/adapter/http.test.ts` and `sessions.test.ts`.
+ * `src/adapter/http.test.ts` and `sessions.test.ts`, and `src/channel/plugin.test.ts`.
  */
 
 import type { AgentName, AgentRole, MemoryData, Time } from './vocabulary.ts'
