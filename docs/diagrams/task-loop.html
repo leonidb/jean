@@ -42,7 +42,7 @@
   .title { fill: var(--ink); font-weight: 650; font-size: 22px; }
   .lede { fill: var(--muted); font-size: 15px; }
 </style>
-<svg viewBox="0 0 1280 640" role="img" aria-label="The sensei gives a task, and the worker has it in progress. If the worker has been quiet for 30 minutes with no unacknowledged mail, the server checks on it and names the task: still working on task 12? If the worker answers that it is still working, or asks its question again, the task stays in progress. If it does not answer and stays quiet five more minutes, the sensei is told that the worker made no call for 35 minutes. The worker hands its task back at any time, finished or stuck, or as its answer to the check. The task stays in progress, now with the sensei, who closes it, gives it to an agent, or parks it higher, and is asked about it after 10 quiet minutes.">
+<svg viewBox="0 0 1280 640" role="img" aria-label="The sensei gives a task, and the worker has it in progress. If the worker has been quiet for 30 minutes, the server checks on it and names the task: still working on task 12? If the worker answers that it is still working, or asks its question again, the task stays in progress. If it does not answer and stays quiet five more minutes, the sensei is told that the worker made no call for 35 minutes. The worker hands its task back at any time, finished or stuck, or as its answer to the check. The task stays in progress, now with the sensei, who closes it, gives it to an agent, or parks it higher, and is asked about it after 10 quiet minutes.">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--flow)"/></marker>
   </defs>
@@ -83,8 +83,7 @@
 
   <!-- the check and the answers -->
   <path class="flow" d="M570 244V387" marker-end="url(#a)"/>
-  <text class="label" x="558" y="308" style="text-anchor:end">quiet 30 minutes,</text>
-  <text class="label" x="558" y="326" style="text-anchor:end">no unacknowledged mail</text>
+  <text class="label" x="558" y="317" style="text-anchor:end">quiet 30 minutes</text>
   <path class="flow" d="M690 388V245" marker-end="url(#a)"/>
   <text class="label" x="678" y="308" style="text-anchor:end">still working,</text>
   <text class="label" x="678" y="326" style="text-anchor:end">or asks again</text>

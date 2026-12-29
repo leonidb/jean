@@ -106,22 +106,22 @@ The list always goes to the sensei, never to the human directly. The sensei's sk
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/task-loop-dark.png">
-  <img alt="The sensei gives a task, and the worker has it in progress. If the worker has been quiet for 30 minutes with no unacknowledged mail, the server asks it whether it is still working on task 12. The worker answers that it is still working, asks its question again, or hands the task back to the sensei. If the worker stays quiet five more minutes, the sensei is told that it made no call for 35 minutes. The worker hands the task back at any time, finished or stuck. It stays in progress, now with the sensei, who closes it, gives it to an agent, or parks it higher, and is asked about it after 10 quiet minutes. Only the sensei closes a task." src="diagrams/task-loop-light.png">
+  <img alt="The sensei gives a task, and the worker has it in progress. If the worker has been quiet for 30 minutes, the server asks it whether it is still working on task 12. The worker answers that it is still working, asks its question again, or hands the task back to the sensei. If the worker stays quiet five more minutes, the sensei is told that it made no call for 35 minutes. The worker hands the task back at any time, finished or stuck. It stays in progress, now with the sensei, who closes it, gives it to an agent, or parks it higher, and is asked about it after 10 quiet minutes. Only the sensei closes a task." src="diagrams/task-loop-light.png">
 </picture>
 
-The usual path is simple: the sensei assigns a task to a worker and puts it in progress, the worker does it and hands it back, and the sensei closes it. The checks cover the times that path goes quiet. They go by one clock, the time since an agent's last call to the server, whatever the call, and it runs only for an agent that owns a task in progress:
+The usual path is simple: the sensei assigns a task to a worker and puts it in progress, the worker does it and hands it back, and the sensei closes it. The checks cover the times that path goes quiet. They go by one clock, the time since an agent's last call to the server, whatever the call. It runs only for an agent that owns a task in progress, and starts at the earliest when the newest of them came to it:
 
 | Quiet for | What happens |
 |---|---|
 | 30 minutes | The worker is asked whether it is still working on the task, and the question names it |
-| 35 minutes | The sensei is told, with the tasks the worker has in progress, and whether its session is connected |
+| 5 more minutes | The sensei is told, with the tasks the worker has in progress, and whether its session is connected |
 
-- **The question.** Any call is an answer: the worker goes on, says that it is still working, asks its question again, or hands the task back. It is asked only if it is connected and has no unread mail, because the repeating announcements are already asking.
-- **The report.** It comes whatever else holds: whether the worker was asked, has unread mail, hangs or is gone. It comes once for each silence. The worker's next call ends it, and the sensei hears of that too.
+- **The question.** Any call is an answer: the worker goes on, says that it is still working, asks its question again, or hands the task back. It is asked once for each silence, if it is connected.
+- **The report.** It comes 5 minutes after a question that got no answer, however long the worker had been quiet before. A worker that isn't connected can't be asked, and is reported after 35 quiet minutes. The report comes once for each silence. The worker's next call ends it, and the sensei hears of that too.
 - **An agent that is gone.** The sensei also gets a message whenever an agent disconnects and whenever one connects, whether the agent has a task or not. So for a worker that is gone the report is the second message, and the one that it has connected ends it.
 - **After a restart of the server** the clocks start when the sessions connect again. A silence that spans the restart is reported later, but it is reported.
 - **The sensei's check.** The sensei is asked about a task in progress that is its own after 10 quiet minutes. It goes on with the task, closes it, assigns it to an agent, or lets it wait. Once it has answered and goes quiet again, it is asked again. Nobody is told if it doesn't answer; the question stays in its mailbox and is announced again like any mail. A sensei that is busy with other things isn't asked, so there only the daily list catches a forgotten task.
-- **Idle workers.** A worker with no unread mail and no task in progress or waiting is pinged after a day of silence; acknowledging the ping is the answer. A task in `todo` doesn't count, since it isn't the worker's turn yet.
+- **Idle workers.** A worker with no task in progress or waiting is pinged after a day of silence, once, if it is connected; acknowledging the ping is the answer. A task in `todo` doesn't count, since it isn't the worker's turn yet.
 
 A task that waits, or is back with the sensei, puts no worker on a clock. A worker that waits for an answer keeps its task and stays on the clock, so a question that nobody answered comes up again. The worker's skill tells it to hand the task back when it's finished, or when an answer alone wouldn't get it further. The human watches the sensei.
 

@@ -499,16 +499,12 @@ export type TasksContract = {
    *   - `holdsUndone` — owns a task that is in progress or waiting, not one
    *     in `todo`. Suppresses the idle-empty ping only; never starts a
    *     clock.
-   *   - `newestStallingClaim` — the disconnected view's floor: the newest
-   *     READABLE claim among the tasks in progress, absent when none is. A claim
+   *   - `newestStallingClaim` — when the clock of a quiet agent starts at the
+   *     earliest (`newestClaimAt` in `supervisor.ts`): the newest READABLE claim
+   *     among the tasks in progress, absent when none is. A claim
    *     begins when the task is in progress with this agent, so with the later of
    *     the two: it was put in progress, or handed to the agent. Nothing else
    *     moves it, or a comment would put off the report.
-   *     The composer's floor hierarchy is `lastActivity` (observed — the
-   *     strongest evidence) else `newestStallingClaim` else skip the row: a
-   *     holder with work in progress but no honest floor from either source
-   *     is the corrupt-log corner, and only there is silence the safe
-   *     direction.
    */
   supervisionLoadOf: (
     state: TasksState,

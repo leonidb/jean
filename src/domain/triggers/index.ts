@@ -85,6 +85,7 @@ import type {
   TriggerRemovedData,
   TriggerUpdatedData,
 } from '../contracts/vocabulary.ts'
+import { inUtc } from '../times.ts'
 
 // ── State ────────────────────────────────────────────────────────
 
@@ -175,9 +176,8 @@ const decideCreate = (
   // Cron VALIDITY is an injected fact — it is a library's opinion, and this
   // module does not own a cron parser.
   if (cron !== undefined && !facts.isValidCron(cron)) return { ok: false, refusal: { kind: 'invalid-cron' } }
-  if (at !== undefined && Number.isNaN(Date.parse(at))) {
-    return { ok: false, refusal: { kind: 'invalid-at', at } }
-  }
+  const atUtc = at === undefined ? undefined : inUtc(at)
+  if (at !== undefined && atUtc === undefined) return { ok: false, refusal: { kind: 'invalid-at', at } }
 
   const kind: TriggerKind = cmd.kind ?? 'agent'
   if (!KINDS.has(kind)) return { ok: false, refusal: { kind: 'invalid-kind', got: String(cmd.kind) } }
@@ -219,7 +219,7 @@ const decideCreate = (
     data: {
       id: cmd.id,
       ...(cron !== undefined && { cron }),
-      ...(at !== undefined && { at }),
+      ...(atUtc !== undefined && { at: atUtc }),
       agent: cmd.agent,
       prompt: cmd.prompt,
       // The RESOLVED kind, not the given one: the default belongs in the log,

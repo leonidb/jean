@@ -3,20 +3,23 @@
  * checks on an agent that goes quiet (spec §4-liveness; design §3 §11; reduced
  * to rules over the log, ruled 2026-12-27).
  *
- * ── NO STATE ──
+ * ── WHAT WAS WRITTEN IS READ FROM THE LOG ──
  *
  * `decide(view, config)` is pure and remembers nothing. What was already written
- * is read from the log and is part of the view: when the last list was, which
- * times were reported, which report about an agent is still open. The one fact
- * that isn't in the log is an agent's last call. So an event that failed to be
- * written is simply decided again on the next tick, and a restart forgets no
- * report.
+ * is part of the view: when the last list was, when an agent was last asked and
+ * which report about it is still open, from the `fold` here, and which times were
+ * reported, from the tasks.
+ * The one fact that isn't in the log is an agent's last call. So an event that
+ * failed to be written is simply decided again on the next tick, and a restart
+ * forgets no report.
  *
  * A tick decides and hands its events to the log in one go, and the next one
  * doesn't start before they are written, or it would decide the same again.
  *
  * With no orchestrator on record there is nobody to tell: no list, no time, no
  * report.
+ *
+ * Every limit here is reached at that very moment, not after it.
  *
  * ── THE DAILY LIST ──
  *
@@ -30,7 +33,8 @@
  *
  * WHEN: no earlier than `dailyReminderMs` after the last one, by the log, and
  * never while one is unread, so they don't pile up. With nothing on it, none is
- * written, and the next task that belongs on it brings one at once. So a task is
+ * written, and the next task that belongs on it brings one at once. A
+ * `task-reminder` of format 1 was about one task and is no list. So a task is
  * on a list at most two days after it was last touched, if the one before was
  * acknowledged.
  *
@@ -54,20 +58,25 @@
  *
  * One clock: the time since the agent's last call to the server, whatever the
  * call. It runs only for an agent that owns a task IN PROGRESS
- * (`engagedTaskIds`), and has two limits:
+ * (`engagedTaskIds`), and starts no earlier than the moment when the newest of them
+ * came to it, or an agent that had nothing to do would be asked about a task that it
+ * got a second ago.
  *
- *   `stuckAfterMs`                    the agent is ASKED, with an `agent-probe`
- *   `stuckAfterMs + probeTimeoutMs`   the orchestrator is TOLD, with a
+ *   quiet for `stuckAfterMs`          the agent is ASKED, with an `agent-probe`
+ *   `probeTimeoutMs` after that       the orchestrator is TOLD, with a
  *                                     `worker-status`
  *
- * ASKED only if it is connected and has no unread mail. Mail that waits is
- * announced again and again, which asks already, and the question is mail itself,
- * so one is never followed by another while it is unread. Any call is an answer.
+ * ASKED ONCE for each silence (ruled 2026-12-29), if it is connected. The mark is the
+ * time of its last question in the log, and it counts only if it is later than the
+ * start of the clock. So the agent's next call takes it away, and nothing has to be
+ * cleared. Any call is an answer. Unread mail plays no part: it can be about
+ * anything.
  *
- * TOLD whatever else holds: whether the agent was asked, has unread mail, hangs
- * or is gone. The report says whether it was connected (`up-but-stuck`) or not
- * (`down`). Once for each silence: while a report is open there is no second one
- * and no question.
+ * TOLD `probeTimeoutMs` after the question, so the agent always has that time to
+ * answer, however long it had been quiet. One that isn't connected can't be asked,
+ * and is reported after `stuckAfterMs + probeTimeoutMs` of quiet. The report says
+ * whether it was connected (`up-but-stuck`) or not (`down`). Once for each silence:
+ * while a report is open there is no second one and no question.
  *
  * A REPORT IS OPEN until the agent is back. After `up-but-stuck` that is its next
  * call, which writes a `recovered`. After `down` it is its `register`, the
@@ -79,16 +88,18 @@
  * been reported before, the `register` has closed that report, and it is
  * reported again.
  *
- * THE ORCHESTRATOR IS ASKED, AND NOBODY IS TOLD (§0): by the same rule, about its
- * own tasks in progress, after `senseiReminderMs`. It is never the subject of a
+ * THE ORCHESTRATOR IS ASKED, AND NOBODY IS TOLD (§0): by the same clock and mark,
+ * about its own tasks in progress, after `senseiReminderMs`. It is never the subject of a
  * report, since reports go TO it. ACCEPTED: one that is busy with other things
  * isn't asked, and can forget a task. The daily list catches that. All of this is
  * BY SEAT (the orchestrator's name), not by role: a worker-role record holding
  * the seat is treated the same (task 100).
  *
- * AN IDLE WORKER, with no task in progress or waiting, connected and without
- * unread mail, is pinged after `idlePingAfterMs`. Acknowledging it is the answer.
- * It is never reported, and the orchestrator is never pinged.
+ * AN IDLE WORKER, with no task in progress or waiting, is pinged after
+ * `idlePingAfterMs`, if it is connected and once for each silence. Acknowledging it
+ * is the answer. It is never reported, and the orchestrator is never pinged. The ping
+ * counts as a question like the other, and a task that comes later starts the clock
+ * again.
  *
  * ── UNASSUMED INPUTS, pinned ──
  *
@@ -96,12 +107,12 @@
  * are the composer's guarantee (R10): this contract does not re-validate them.
  *
  * What the types cannot enforce, and what does: which tasks are on the list and
- * when it comes, that each time is reported once, both limits and what holds each
- * back, that every report closes, and §0's exclusion are held by
- * `supervisor.conformance.test.ts`.
+ * when it comes, that each time is reported once, when an agent is asked and the
+ * orchestrator told, that every report closes, what the log says about them, and
+ * §0's exclusion are held by `supervisor.conformance.test.ts`.
  */
 
-import type { AgentName, AgentRole, TaskStatus } from './vocabulary.ts'
+import type { AgentName, AgentRole, StoredEvent, TaskStatus } from './vocabulary.ts'
 
 export type SupervisedTaskFacts = {
   id: number
@@ -121,16 +132,19 @@ export type SupervisedAgentFacts = {
   role: AgentRole
   /** Live session present right now. */
   connected: boolean
-  /** Epoch ms of the agent's last call — WITH THE COMPOSER'S FLOORS (RULED at
-   *  task 107): one with no call known measures from when its session CONNECTED;
-   *  a disconnected agent enters the view only if it owns a task in progress, and
-   *  without a known call measures from its newest claim; an agent with neither is
-   *  NOT in the view at all (nothing to supervise, nothing honest to measure).
-   *  Without the floors the first tick after a start reads the whole dojo as
-   *  dead. A floor answers "when did the time in which we heard nothing BEGIN",
-   *  and never claims that the agent acted. The NOTIFIER's view keeps the honest
-   *  blank: an announcement costs a wake; a report costs an alarm. */
-  lastActivityAt: number
+  /** Epoch ms of the agent's last call. Without a known one, of when its session
+   *  CONNECTED (ruled at task 107), or the first tick after a start would read the
+   *  whole dojo as dead. That is a floor and never claims that the agent acted: the
+   *  NOTIFIER's view keeps the honest blank, since an announcement costs a wake, and
+   *  a report an alarm. Absent: neither is known. */
+  lastActivityAt?: number
+  /** Epoch ms of when the newest of its tasks in progress came to it
+   *  (`newestStallingClaim` in `tasks.ts`). The clock starts at the later of the two.
+   *  With neither there is nothing honest to measure, and nothing is decided about
+   *  the agent. */
+  newestClaimAt?: number
+  /** Epoch ms of the last question to it (`lastAskedOf`). */
+  lastAskedAt?: number
   /** The in-progress tasks this agent OWNS. Non-empty is the ONLY thing that
    *  starts the clock (ruled at task 115, from the live shakedown's 31-minute
    *  probe loop), and the question and the report name them (task 132): nobody
@@ -140,12 +154,8 @@ export type SupervisedAgentFacts = {
    *  A task in `todo` doesn't count, or one planned long ago would switch the
    *  ping off for good. */
   holdsUndone: boolean
-  /** Holds pending mail (per the mailbox). Holds back the question and the idle
-   *  ping, never the report. */
-  hasPendingMail: boolean
-  /** The open report about it, from the log: its last `up-but-stuck` or `down`
-   *  with no `recovered` and no `register` after it. `calledSince`: it has made a
-   *  real call since then, not a floor. */
+  /** The open report about it (`openReportOf`). `calledSince`: it has made a real
+   *  call since then, not a floor. */
   openReport?: { status: 'up-but-stuck' | 'down'; calledSince: boolean }
 }
 
@@ -154,7 +164,7 @@ export type SupervisorView = {
   orchestrator: AgentName | undefined
   tasks: readonly SupervisedTaskFacts[]
   agents: readonly SupervisedAgentFacts[]
-  /** Epoch ms of the last `task-reminder` in the log. Absent: there was none. */
+  /** Epoch ms of the last list (`lastListOf`). Absent: there was none. */
   lastListAtMs?: number
   /** The orchestrator hasn't acknowledged it yet. */
   listUnread: boolean
@@ -167,7 +177,7 @@ export type SupervisorConfig = {
   dailyReminderMs: number
   /** How long an agent with a task in progress may be quiet before it is asked. */
   stuckAfterMs: number
-  /** How much longer until the orchestrator is told. */
+  /** How long it has to answer until the orchestrator is told. */
   probeTimeoutMs: number
   /** The orchestrator's own limit for being asked. */
   senseiReminderMs: number
@@ -215,9 +225,28 @@ export type SupervisorEffect =
     }
   | { kind: 'report'; to: AgentName; subject: AgentName; status: 'recovered' }
 
+/** Opaque: the last list, the last questions and the open reports, from the log. */
+export type SupervisorState = { readonly __supervisorState: true }
+
 /** `export const supervisor: SupervisorContract` — src/domain/supervisor/
  *  (D9). */
 export type SupervisorContract = {
+  initial: () => SupervisorState
+  /** Takes every event; `task-reminder`, `agent-probe`, `worker-status` and
+   *  `register` change something. */
+  fold: (state: SupervisorState, event: StoredEvent) => SupervisorState
+
+  /** The last daily list. Its event's id says whether it is still unread. */
+  lastListOf: (state: SupervisorState) => { eventId: number; atMs: number } | undefined
+  /** Epoch ms of the last `agent-probe` to the agent, of either kind. */
+  lastAskedOf: (state: SupervisorState, agent: AgentName) => number | undefined
+  /** The agent's last `up-but-stuck` or `down`, with no `recovered` and no
+   *  `register` of the agent after it. */
+  openReportOf: (
+    state: SupervisorState,
+    agent: AgentName,
+  ) => { status: 'up-but-stuck' | 'down'; atMs: number } | undefined
+
   /** Pure; the tick. All clocks read from the view's `now` and the injected
    *  config — never ambient time. */
   decide: (view: SupervisorView, config: SupervisorConfig) => readonly SupervisorEffect[]

@@ -22,6 +22,10 @@
  * silently-ignored-param defect class, ruled in this dojo). The schedule is
  * IMMUTABLE after creation — delete and recreate to change it.
  *
+ * `at` NEEDS ITS OFFSET, such as 2027-01-15T09:00:00+01:00, or the server would have
+ * to guess the time zone. The event has it in UTC, as every time (`Time`). A day that
+ * doesn't exist is refused, or February 30 would quietly become March 2.
+ *
  * ── AMBIENT FACTS ARE INJECTED ──
  *
  * Cron syntax validity (`isValidCron`) and cron arithmetic
@@ -99,6 +103,7 @@ export type TriggerRefusal =
   | { kind: 'no-schedule' }
   | { kind: 'both-schedules' }
   | { kind: 'invalid-cron' }
+  /** No time, one without its offset, or a day that doesn't exist. */
   | { kind: 'invalid-at'; at: string }
   | { kind: 'invalid-kind'; got: string }
   | { kind: 'model-on-agent-trigger' }
@@ -123,7 +128,8 @@ export type CreateTriggerCommand = {
   /** Caller-supplied (the shell mints randomness; the CLI may pass one). */
   id: string
   cron?: string
-  at?: Time
+  /** As the caller wrote it. */
+  at?: string
   agent: string
   prompt: string
   kind?: TriggerKind
