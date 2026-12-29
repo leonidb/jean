@@ -22,8 +22,7 @@ export type StoredEvent<T = unknown> = {
   stream: string // grouping key (e.g. "task-12", "agent-scratch")
   type: string // event discriminator (e.g. "task-created")
   ts: Time // assigned by store
-  format?: number // the domain's format number; the store writes the one it is given
-  more?: true // the next event belongs to the same group; the last one of a group has none
+  format?: number // the domain's format number, written by the store
   data: T // domain payload
 }
 
@@ -32,6 +31,14 @@ export type NewEvent<T = unknown> = {
   stream: string
   type: string
   data: T
+}
+
+/** The number that new events get, and how an older event is read. The store
+ *  applies both, and `read` filters after the translation. `createStore` refuses to
+ *  open a log without it, so no reader can forget it. */
+export type EventFormat = {
+  number: number
+  upToDate: (event: StoredEvent) => StoredEvent
 }
 
 // ── Reducer ──────────────────────────────────────────────────────
@@ -53,6 +60,15 @@ export type StoreBackend = {
   append(event: StoredEvent): Promise<void>
   readAll(): Promise<StoredEvent[]>
   lastId(): Promise<number>
+}
+
+/** The log's file. `readAll` leaves out a last line that isn't finished: it may be
+ *  one being written. */
+export type LogFile = StoreBackend & {
+  /** For the process that writes the log, once, before its first event. Removes a
+   *  last line that was cut short and answers with it. A complete one that lacks only
+   *  its line end gets one. */
+  removeCutLine(): Promise<string | undefined>
 }
 
 export type SnapshotBackend<S> = {

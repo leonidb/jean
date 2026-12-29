@@ -19,6 +19,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { TRIGGERS_STREAM, type TriggerCreatedData, type WikiConsolidatedData } from '../domain/contracts/vocabulary.ts'
+import { eventFormat } from '../domain/events/index.ts'
 import { createStore, jsonlBackend } from '../es/index.ts'
 import type { AgentRole } from './protocol.ts'
 
@@ -821,7 +822,7 @@ export async function provisionLibrarianTrigger(opts: {
   cron?: string
   model?: string
 }): Promise<{ created: boolean }> {
-  const store = createStore(jsonlBackend(opts.historyPath))
+  const store = createStore(jsonlBackend(opts.historyPath), eventFormat)
   const events = await store.read({ stream: TRIGGERS_STREAM })
   // Skip if a consolidate-wiki trigger was EVER created — not just if one is
   // currently live. A create-then-remove history means the user deliberately

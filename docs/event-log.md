@@ -37,9 +37,9 @@ How older events are read:
 | `agent-down` | `worker-status` |
 | a task that was `assigned` | a task in `todo` |
 | `task-created` whose queue names an agent | the same, and that agent is the owner. It and a new agent still subscribe by themselves, as they did then |
-| a reminder, a check or a report | the same, without the sentence it held. One that is still unread says only what kind it is |
+| a reminder, a check or a report | the same. Nothing reads the sentence it held, so one that is still unread says only what kind it is |
 | a task's number as text, in any event | the number, and the stream `task-012` as `task-12` |
-| a time in another form | the same moment in UTC. One without an offset is in this machine's time zone, as it was read then |
+| a time in another form | the same moment in UTC. One without an offset is in this machine's time zone, as it was read then. Text that is no time is left out |
 
 ## What an agent received
 

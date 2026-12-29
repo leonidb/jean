@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { resolve } from 'node:path'
 import { agents } from '../domain/agents/index.ts'
 import type { Task } from '../domain/contracts/tasks.ts'
+import { eventFormat } from '../domain/events/index.ts'
 import { tasks } from '../domain/tasks/index.ts'
 import { createStore, jsonlBackend, type StoredEvent } from '../es/index.ts'
 
@@ -90,7 +91,7 @@ export async function peekDojo(targetPath: string, opts: PeekOpts = {}): Promise
   }
 
   const historyPath = resolve(jeanDir, 'history.jsonl')
-  const store = createStore(jsonlBackend(historyPath))
+  const store = createStore(jsonlBackend(historyPath), eventFormat)
   const all = await store.read()
   const lastEventId = all.at(-1)?.id ?? 0
 

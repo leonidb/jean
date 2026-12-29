@@ -68,7 +68,8 @@
  * And a time has the form of `Time`: `sentAt`, which was a number of milliseconds,
  * and `waitingUntil` and the `at` of a trigger, which stood as somebody had given
  * them.
- * One without an offset is in this machine's time zone, as it was read then.
+ * One without an offset is in this machine's time zone, as it was read then. Text
+ * that is no time is left out.
  *
  * A reminder, a probe and a report no longer hold a `text`, and nothing reads the
  * one in an older event. An old `task-reminder` is about one task, a new one about
@@ -87,10 +88,11 @@
  * ── A LINE CUT SHORT ──
  *
  * One event is one line, and a decision's events are written one after the other
- * (`tasks.ts` has their order). A crash can cut the last line short. The server
- * removes it once, at start, before it reads the log: a last line that is no
- * event. Nobody was told of it. One that is complete and only lacks its line end
- * stays. No other reader removes anything: in the log of a running dojo, an
+ * (`tasks.ts` has their order). A crash can cut the last line short: a last line
+ * that is no event. Every reader leaves it out. The server removes it once, at
+ * start, when it has seen that the log isn't from a newer Jean, and before it writes
+ * anything else. Nobody was told of it. One that is complete and only lacks its line
+ * end stays. No other reader removes anything: in the log of a running dojo, an
  * unfinished line is one being written.
  *
  * ── A LOG FROM A NEWER JEAN ──
@@ -100,8 +102,10 @@
  * moves for the wrong agents. A command that only reads shows what it can, and
  * says that the log is newer.
  *
- * Every law above is held by `events.conformance.test.ts`; the types hold none
- * of them.
+ * What the types cannot enforce, and what does: the translation and the newer log
+ * are held by `events.conformance.test.ts`; that every event gets the number, that
+ * reading filters after the translation, and the line cut short by
+ * `src/es/store.test.ts`.
  */
 
 import type { AgentName, StoredEvent, WaitingFor } from './vocabulary.ts'

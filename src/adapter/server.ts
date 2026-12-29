@@ -61,6 +61,7 @@ import {
   taskIdFromStream,
   taskStream,
 } from '../domain/contracts/vocabulary.ts'
+import { eventFormat, events } from '../domain/events/index.ts'
 import { headless } from '../domain/headless/index.ts'
 import { mailbox } from '../domain/mailbox/index.ts'
 import { notifier } from '../domain/notifier/index.ts'
@@ -372,7 +373,8 @@ export async function createAdapterServer(options: ServerOptions = {}): Promise<
   // of history: every projection blank, every mailbox empty, and the
   // fallback's same-log guarantee false in both directions. Caught by codex
   // fact-checking the runbook (task 110).
-  const store = createStore(options.dataDir ? jsonlBackend(`${options.dataDir}/history.jsonl`) : memoryBackend())
+  const logFile = options.dataDir ? jsonlBackend(`${options.dataDir}/history.jsonl`) : undefined
+  const store = createStore(logFile ?? memoryBackend(), eventFormat)
 
   // Folded state, one projection per module — rebuilt by replay, evolved by
   // append. Kept as plain values: every fold is a pure domain function.
@@ -553,7 +555,16 @@ export async function createAdapterServer(options: ServerOptions = {}): Promise<
   // It goes through `absorb`, NOT `record`: replay must not re-append the
   // automatic subscriptions the fold already derives, or every boot would
   // grow the log by one event per task.
-  for (const event of await store.read()) absorb(event)
+  const log = await store.read()
+  const newer = events.newerFormat(log)
+  if (newer !== undefined) {
+    throw new InfraStartError(
+      `This dojo's log was written by a newer Jean: its events have format ${newer}, and this version knows up to ${eventFormat.number}. Update Jean, then start again.`,
+    )
+  }
+  const cutLine = await logFile?.removeCutLine()
+  if (cutLine !== undefined) ports.log(`[jean:new] removed an unfinished last line from the log: ${cutLine}\n`)
+  for (const event of log) absorb(event)
 
   /** An agent's own act. The ONLY writer of `lastActivity` — see R8, and
    *  guarded for R13: a clock port that ever returned NaN would write a fact

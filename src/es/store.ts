@@ -4,8 +4,8 @@
  * Two backends: in-memory (tests) and JSONL (production).
  */
 
-import { appendFile } from 'node:fs/promises'
-import type { NewEvent, Snapshot, SnapshotBackend, StoreBackend, StoredEvent } from './types.ts'
+import { appendFile, truncate } from 'node:fs/promises'
+import type { EventFormat, LogFile, NewEvent, Snapshot, SnapshotBackend, StoreBackend, StoredEvent } from './types.ts'
 
 // ── EventStore ───────────────────────────────────────────────────
 
@@ -21,7 +21,11 @@ export type EventStore = {
   lastId(): Promise<number>
 }
 
-export function createStore(backend: StoreBackend): EventStore {
+export function createStore(backend: StoreBackend, format: EventFormat): EventStore {
+  // Also at run time: without it, older events would quietly come back in their old form.
+  if (typeof format?.number !== 'number' || typeof format.upToDate !== 'function') {
+    throw new Error('A log can only be opened with the format of its events.')
+  }
   let nextId: number | null = null
   /** In-flight first-call id load, shared so concurrent cold appends init once. */
   let initializing: Promise<void> | null = null
@@ -93,6 +97,7 @@ export function createStore(backend: StoreBackend): EventStore {
         stream: event.stream,
         type: event.type,
         ts: new Date().toISOString(),
+        format: format.number,
         data: event.data,
       }
       // Queue behind whatever is already writing, so ids reach the log in the
@@ -106,7 +111,7 @@ export function createStore(backend: StoreBackend): EventStore {
     },
 
     async read(opts) {
-      let events = await backend.readAll()
+      let events = (await backend.readAll()).map(format.upToDate)
       if (opts?.stream) events = events.filter((e) => e.stream === opts.stream)
       const afterId = opts?.afterId
       if (afterId !== undefined) events = events.filter((e) => e.id > afterId)
@@ -143,7 +148,19 @@ export function memoryBackend(): StoreBackend {
 
 // ── JSONL file backend ───────────────────────────────────────────
 
-export function jsonlBackend(path: string): StoreBackend {
+/** The event in a line, or undefined if it holds none. */
+function eventIn(line: string): StoredEvent | undefined {
+  try {
+    const event = JSON.parse(line) as StoredEvent | null
+    return typeof event?.id === 'number' ? event : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const LINE_END = 0x0a
+
+export function jsonlBackend(path: string): LogFile {
   return {
     async append(event) {
       await appendFile(path, `${JSON.stringify(event)}\n`)
@@ -153,11 +170,31 @@ export function jsonlBackend(path: string): StoreBackend {
       const file = Bun.file(path)
       if (!(await file.exists())) return []
       const text = await file.text()
-      return text
+      const lines = text
         .trimEnd()
         .split('\n')
         .filter((line) => line.length > 0)
-        .map((line) => JSON.parse(line) as StoredEvent)
+      const last = lines.at(-1)
+      if (last !== undefined && eventIn(last) === undefined) lines.pop()
+      return lines.map((line) => JSON.parse(line) as StoredEvent)
+    },
+
+    /** Works on bytes, since the cut can go through the middle of a letter. */
+    async removeCutLine() {
+      const file = Bun.file(path)
+      if (!(await file.exists())) return undefined
+      const bytes = Buffer.from(await file.arrayBuffer())
+      let end = bytes.length
+      while (end > 0 && bytes[end - 1] === LINE_END) end--
+      if (end === 0) return undefined
+      const start = bytes.lastIndexOf(LINE_END, end - 1) + 1
+      const last = bytes.toString('utf8', start, end)
+      if (eventIn(last) !== undefined) {
+        if (end === bytes.length) await appendFile(path, '\n')
+        return undefined
+      }
+      await truncate(path, start)
+      return last
     },
 
     /**
@@ -183,13 +220,7 @@ export function jsonlBackend(path: string): StoreBackend {
       const text = await file.text()
       let max = 0
       for (const line of text.trimEnd().split('\n')) {
-        if (line.length === 0) continue
-        try {
-          const { id } = JSON.parse(line) as StoredEvent
-          if (typeof id === 'number' && id > max) max = id
-        } catch {
-          // skip malformed line
-        }
+        max = Math.max(max, eventIn(line)?.id ?? 0)
       }
       return max
     },

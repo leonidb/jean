@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { createProjection } from './projection.ts'
 import { createStore, memoryBackend, memorySnapshotBackend } from './store.ts'
-import type { Reducer } from './types.ts'
+import type { EventFormat, Reducer } from './types.ts'
+
+/** One format, nothing to translate. */
+const PLAIN: EventFormat = { number: 1, upToDate: (event) => event }
 
 // ── Trivial counter domain (no Jean knowledge) ──────────────────
 
@@ -17,7 +20,7 @@ const counter: Reducer<number> = (n, event) => {
 
 describe('createProjection', () => {
   test('catchUp with empty store returns initial state', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
     const p = createProjection({ name: 'c', store, reducer: counter, initial: 0 })
     const state = await p.catchUp()
     expect(state).toBe(0)
@@ -25,7 +28,7 @@ describe('createProjection', () => {
   })
 
   test('catchUp folds all events', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
     await store.append({ stream: 's', type: 'add', data: { amount: 5 } })
     await store.append({ stream: 's', type: 'add', data: { amount: 3 } })
     await store.append({ stream: 's', type: 'subtract', data: { amount: 2 } })
@@ -37,7 +40,7 @@ describe('createProjection', () => {
   })
 
   test('apply folds a single event', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
     const p = createProjection({ name: 'c', store, reducer: counter, initial: 0 })
 
     const e = await store.append({ stream: 's', type: 'add', data: { amount: 10 } })
@@ -47,7 +50,7 @@ describe('createProjection', () => {
   })
 
   test('apply ignores events not matching type filter', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
     const p = createProjection({
       name: 'c',
       store,
@@ -64,7 +67,7 @@ describe('createProjection', () => {
   })
 
   test('apply ignores events not matching stream filter', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
     const p = createProjection({
       name: 'c',
       store,
@@ -81,7 +84,7 @@ describe('createProjection', () => {
   })
 
   test('catchUp with filter only replays matching events', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
     await store.append({ stream: 's', type: 'add', data: { amount: 5 } })
     await store.append({ stream: 's', type: 'subtract', data: { amount: 2 } })
     await store.append({ stream: 's', type: 'add', data: { amount: 3 } })
@@ -98,7 +101,7 @@ describe('createProjection', () => {
   })
 
   test('real-time apply matches catchUp result', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
 
     // Approach 1: catchUp after all events
     const p1 = createProjection({ name: 'c1', store, reducer: counter, initial: 0 })
@@ -121,7 +124,7 @@ describe('createProjection', () => {
 
 describe('snapshots', () => {
   test('snapshot saves and catchUp restores', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
     const snapshots = memorySnapshotBackend<number>()
 
     // Build state
@@ -145,7 +148,7 @@ describe('snapshots', () => {
   })
 
   test('catchUp without snapshot replays from beginning', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
     const snapshots = memorySnapshotBackend<number>()
 
     await store.append({ stream: 's', type: 'add', data: { amount: 7 } })
@@ -157,7 +160,7 @@ describe('snapshots', () => {
   })
 
   test('auto-snapshot triggers after threshold', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
     const snapshots = memorySnapshotBackend<number>()
 
     // Append 5 events, auto-snapshot every 3
@@ -184,7 +187,7 @@ describe('snapshots', () => {
   })
 
   test('auto-snapshot on apply', async () => {
-    const store = createStore(memoryBackend())
+    const store = createStore(memoryBackend(), PLAIN)
     const snapshots = memorySnapshotBackend<number>()
 
     const p = createProjection({
