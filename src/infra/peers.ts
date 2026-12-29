@@ -4,8 +4,7 @@
  * A "peer" is another dojo's sensei, registered in this dojo's .jean/peers.json.
  * On infra startup, each peer is injected into the in-memory agent registry as
  * a synthetic agent with role='peer' and a deliver() that HTTP-POSTs to the
- * peer's infra /send endpoint. After that, routeSend/send/agents work
- * unchanged — peer-ness is a routing implementation detail.
+ * peer's infra /send endpoint.
  *
  * Descriptions are stable: set at registration, looked up locally when an
  * inbound message arrives, never travel on the wire.
@@ -197,45 +196,38 @@ export function clearLivenessCache(key?: string): void {
 const PEER_TARGET_AGENT = 'sensei'
 
 /**
- * Returns a deliver function for AgentEntry.deliver. Matches wsDeliver's
- * sync-return contract: returns true once the POST is queued, false if we can't
- * even find the peer's port (peer clearly offline). The POST itself is async, so
- * a mid-flight failure (peer's infra up but /send errors, or the port is stale)
- * can't flip that synchronous boolean — instead it's surfaced via `onUndelivered`,
- * which lets the infra push a failure notice back to the *sender* so a peer hop
- * that silently drops is visible rather than reported as sent.
+ * Takes a message to another dojo's sensei. Returns true once it is on its way, and false
+ * if that dojo's server isn't running. What goes wrong after that reaches `onUndelivered`,
+ * with the reason: the other dojo's own words if it refused.
  */
 export function createPeerDeliver(args: {
   peer: Peer
   myIdentity: string
-  /** The peer's identity — used only in the failure message. */
-  peerName?: string
-  /** Called (with the original sender + a reason) when the async POST fails, so
-   *  the infra can tell the sender their message didn't get through. */
   onUndelivered?: (sender: string, reason: string) => void
-}): (msg: { from: string; text: string; taskId?: string }) => boolean {
-  const { peer, myIdentity, peerName, onUndelivered } = args
-  const label = peerName ?? 'the peer'
-  return (msg) => {
+}): (msg: { from: string; text: string }) => boolean {
+  const { peer, myIdentity, onUndelivered } = args
+
+  async function post(port: number, text: string): Promise<string | undefined> {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/send`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ from: myIdentity, to: PEER_TARGET_AGENT, text }),
+      })
+      if (res.ok) return undefined
+      const { error } = Object(await res.json().catch(() => undefined)) as { error?: unknown }
+      return typeof error === 'string' ? error : `Its server answered with ${res.status}.`
+    } catch {
+      return "Its server can't be reached."
+    }
+  }
+
+  return ({ from, text }) => {
     if (peer.origin.type !== 'local-path') return false
     const { port } = readRuntimeFiles(resolve(peer.origin.path, '.jean'))
-    // THE SAME PREDICATE `peerReach` REPORTS — see `usablePort`. `=== null`
-    // let a half-written port file through and posted to port 0.
-    if (!usablePort(port)) return false
-    void fetch(`http://127.0.0.1:${port}/send`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        from: myIdentity,
-        to: PEER_TARGET_AGENT,
-        text: msg.text,
-        taskId: msg.taskId,
-      }),
-    })
-      .then((res) => {
-        if (!res.ok) onUndelivered?.(msg.from, `${label}'s infra returned HTTP ${res.status}`)
-      })
-      .catch((e) => onUndelivered?.(msg.from, `couldn't reach ${label} (${e})`))
+    // The same question that `peerReach` answers for `/agents`.
+    if (port === null || !usablePort(port)) return false
+    void post(port, text).then((reason) => reason !== undefined && onUndelivered?.(from, reason))
     return true
   }
 }

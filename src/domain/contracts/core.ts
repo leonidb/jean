@@ -17,7 +17,8 @@
  *   an agent calls        `called` first, whatever the call. A tool's call then goes
  *                         to `run`. Every call of an agent ends with `answered`,
  *                         also a refused one and one that isn't a tool's
- *   someone else writes   `send`: a chat, another dojo, a trigger, Jean itself
+ *   someone else writes   `send`: the human's chat, Jean itself. What comes over HTTP
+ *                         goes to `run`, with whoever wrote it as the caller
  *   on every tick         `supervise`, and `announce`
  *
  * EVENTS that it gets back it appends in their order, and folds each as soon as it is
@@ -91,6 +92,8 @@ export type Outside = {
   wiki?: readonly SearchDoc[]
   /** Only for `search`: the last event whose memory is in the wiki by now. */
   consolidatedThrough?: number
+  /** Only for a `send` from another dojo: what this dojo has on record about it. */
+  peerDescription?: string
 }
 
 export type Answer =
@@ -162,12 +165,10 @@ export type CoreContract = {
    *  what it counts is told by it. */
   answered: (state: CoreState, agent: AgentName, ids?: readonly number[]) => { next: CoreState; inboxLine?: string }
 
-  /** A message that no tool sends. `peerDescription`: what this dojo has on record
-   *  about the one it is from. */
+  /** A message that no tool sends. */
   send: (
     state: CoreState,
     cmd: SendCommand,
-    peerDescription?: string,
   ) => { events: readonly NewEvent[] } | HandOver<{ events: readonly NewEvent[] }>
 
   /** Who is told now that mail is waiting. Only agents that are connected. */

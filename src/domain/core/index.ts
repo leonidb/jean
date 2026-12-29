@@ -164,7 +164,7 @@ export const core: CoreContract = {
     return { next: stateOf(reach(next, agent, told, 'piggyback')), inboxLine }
   },
 
-  send: (state, cmd, peerDescription) => send(wholeOf(state), cmd, (event) => ({ events: [event] }), peerDescription),
+  send: (state, cmd) => send(wholeOf(state), cmd, (event) => ({ events: [event] })),
 
   announce(state, now) {
     const whole = wholeOf(state)

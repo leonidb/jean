@@ -119,7 +119,7 @@ The flow into the wiki runs one way, so rather than guess, the draft and the rev
 
 **Triggers**: `consolidate-wiki`, the librarian, nightly, on the model the trigger names (Sonnet as provisioned); `wiki-sweep`, the sensei, weekly.
 
-**Code**: `src/infra/librarian.ts` runs the pipeline; `src/domain/contracts/knowledge.ts` states what search promises, and `src/adapter/surfaces/knowledge.ts` serves it.
+**Code**: `src/infra/librarian.ts` runs the pipeline; `src/domain/contracts/knowledge.ts` states what search promises, and `src/adapter/corpus.ts` reads the pages for it.
 
 ## Lineage
 

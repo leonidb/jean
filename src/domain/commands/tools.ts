@@ -1,7 +1,7 @@
 /** The 16 tools, their words and their fields, and the check of a call (`contracts/commands.ts`). */
 
 import type { CommandsContract, Tool, ToolName, Tools } from '../contracts/commands.ts'
-import { list } from '../words.ts'
+import { type Field, quoted, readFields } from './fields.ts'
 import {
   IDS,
   type Kind,
@@ -17,22 +17,21 @@ import {
   YES_OR_NO,
 } from './kinds.ts'
 
-type Field = {
-  kind: Kind
-  words: string
-  isRequired: boolean
-  /** What the command gets if the caller leaves it out. */
-  otherwise?: unknown
-}
+type Described = Field & { words: string }
 
-type Definition<Fields extends string = string> = {
+type Definition<Names extends string = string> = {
   for: 'sensei' | 'worker' | 'both'
   words: string
-  fields: Readonly<Record<Fields, Field>>
+  fields: Readonly<Record<Names, Described>>
 }
 
-const must = (kind: Kind, words: string): Field => ({ kind, words, isRequired: true })
-const may = (kind: Kind, words: string, otherwise?: unknown): Field => ({ kind, words, isRequired: false, otherwise })
+const must = (kind: Kind, words: string): Described => ({ kind, words, isRequired: true })
+const may = (kind: Kind, words: string, otherwise?: unknown): Described => ({
+  kind,
+  words,
+  isRequired: false,
+  otherwise,
+})
 
 const TASK = must(NUMBER, "The task's number.")
 const STATUS = oneOf('todo', 'in-progress', 'waiting', 'done', 'cancelled')
@@ -254,38 +253,17 @@ const ONLY_WITH: Partial<Record<ToolName, { of: string; value: string; fields: r
   inbox: { of: 'view', value: 'full', fields: ['ids'] },
 }
 
-const quoted = (fields: readonly string[], word: 'and' | 'or'): string =>
-  list(
-    fields.map((field) => `\`${field}\``),
-    word,
-  )
-
 export const onlyTheSensei = (name: ToolName): string =>
   `Only the sensei can use \`${name}\`. Ask the sensei with \`send\`.`
 
 /** The fields, or a text that says what is wrong. */
 function read(name: ToolName, given: Record<string, unknown>, isWorker: boolean, asText: boolean): object | string {
   const { fields } = definitionOf(name, isWorker)
-  const names = Object.keys(fields)
-  const isLeftOut = (field: string) => given[field] === undefined || fields[field]?.kind.isEmpty?.(given[field])
-
-  const unknown = Object.keys(given).find((field) => !names.includes(field))
-  if (unknown !== undefined) return `${name} has no field \`${unknown}\`. Its fields: ${names.join(', ')}.`
-  const missing = names.filter((field) => fields[field]?.isRequired && isLeftOut(field))
-  if (missing.length > 0) return `${name} needs ${quoted(missing, 'and')}.`
-  const changes = names.filter((field) => field !== 'taskId')
-  if (name === 'update_task' && changes.every(isLeftOut)) return `${name} needs ${quoted(changes, 'or')}.`
-
-  const values: Record<string, unknown> = {}
-  for (const [field, { kind, otherwise }] of Object.entries(fields)) {
-    if (isLeftOut(field)) {
-      if (otherwise !== undefined) values[field] = otherwise
-      continue
-    }
-    const value = given[field]
-    const checked = kind.read(asText && typeof value === 'string' && kind.fromText ? kind.fromText(value) : value)
-    if (checked === undefined) return kind.wrong(field)
-    values[field] = checked
+  const values = readFields(name, fields, given, asText)
+  if (typeof values === 'string') return values
+  const changes = Object.keys(fields).filter((field) => field !== 'taskId')
+  if (name === 'update_task' && !changes.some((field) => field in values)) {
+    return `${name} needs ${quoted(changes, 'or')}.`
   }
   const only = ONLY_WITH[name]
   const misplaced = only && values[only.of] !== only.value && only.fields.find((field) => field in values)

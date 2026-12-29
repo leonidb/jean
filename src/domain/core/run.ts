@@ -156,9 +156,9 @@ const TOOLS: { [N in Tool]: (fields: Checked[N], of: Of, say: Say<N>) => Done | 
     if (refusal) return say({ ok: false, refusal })
     // Without an orchestrator it was refused.
     const to = (given ?? orchestratorOf(state)) as AgentName
-    return send(state, { from, to, text, taskId, attachments: files }, (event, isSent) =>
-      say(isSent ? { ok: true } : { ok: false, refusal: { kind: 'not-connected', name: to } }, [event]),
-    )
+    const then = (event: NewEvent, isSent: boolean) =>
+      say(isSent ? { ok: true } : { ok: false, refusal: { kind: 'not-connected', name: to } }, [event])
+    return send(state, { from, to, text, taskId, attachments: files }, then, outside.peerDescription)
   },
 
   get_task({ taskId, messages, before }, { state, outside }, say) {

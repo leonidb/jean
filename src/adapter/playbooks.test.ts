@@ -195,57 +195,23 @@ describe('the watcher', () => {
   })
 })
 
-describe('the task include — composed from the two owning modules', () => {
-  test('a task naming a playbook gets its body; one naming nothing gets no key at all', async () => {
+describe('a task with a playbook', () => {
+  test('is answered with the playbook’s text, or that its file is gone', async () => {
     const dir = dojo({ 'deploy.md': NAMED })
-    const server = await boot(dir)
+    const first = await boot(dir)
+    const create = await fetch(`http://127.0.0.1:${first.port}/commands/create_task`, {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Ship it', playbook: 'deploy' }),
+    })
+    expect(create.status).toBe(200)
+    expect((await get(first, '/tasks/1')).body).toMatchObject({ playbook: { id: 'deploy', content: NAMED } })
+    await first.stop()
 
-    const withPlaybook = (await (
-      await fetch(`http://127.0.0.1:${server.port}/tasks`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ title: 'ship it', queue: 'worker-a', playbook: 'deploy' }),
-      })
-    ).json()) as { id: string }
-    const without = (await (
-      await fetch(`http://127.0.0.1:${server.port}/tasks`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ title: 'just do it', queue: 'worker-a' }),
-      })
-    ).json()) as { id: string }
-
-    const attached = (await get(server, `/tasks/${withPlaybook.id}?include=playbook`)).body as unknown as {
-      playbook?: { id: string; name: string; content: string }
-    }
-    // The reference is the ID; the body comes from the registry. Neither
-    // module imports the other — the shell holds them together.
-    expect(attached.playbook).toEqual({ id: 'deploy', name: 'Deploy Checklist', content: NAMED })
-
-    const plain = (await get(server, `/tasks/${without.id}?include=playbook`)).body as unknown as {
-      playbook?: unknown
-    }
-    expect(plain.playbook).toBeUndefined() // no reference, so nothing to resolve and nothing to carry
-  })
-
-  test('a reference to a playbook that is not there attaches nothing — and does not fail the read', async () => {
-    const dir = dojo()
-    const server = await boot(dir)
-    const task = (await (
-      await fetch(`http://127.0.0.1:${server.port}/tasks`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ title: 'orphaned', queue: 'worker-a', playbook: 'deleted-last-week' }),
-      })
-    ).json()) as { id: string }
-
-    const read = await get(server, `/tasks/${task.id}?include=comments,messages,playbook`)
-    expect(read.status).toBe(200)
-    // THE FIELD IS THE TASK'S OWN REFERENCE until a body replaces it — one
-    // key carrying an id string OR a body object, which is the shape the
-    // contract pins ("exactly what E2's `enriched.playbook` serves") and the
-    // old adapter's behaviour. So an unresolvable reference leaves the id
-    // standing: the caller keeps what the task says, and gets no body.
-    expect((read.body as unknown as { playbook?: unknown }).playbook).toBe('deleted-last-week')
+    rmSync(resolve(dir, 'playbooks', 'deploy.md'))
+    const second = await boot(dir)
+    expect(await get(second, '/tasks/1')).toMatchObject({
+      status: 200,
+      body: { playbook: { id: 'deploy', missing: true } },
+    })
   })
 })

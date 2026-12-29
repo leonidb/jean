@@ -20,10 +20,8 @@
 import type { JeanConfig } from './config.ts'
 import { readVideoMeta, type VideoMeta } from './mp4.ts'
 
-/** An outbound message headed for the surface. Mirrors the infra's DeliverMsg
- *  minus the wire `type` tag the bridge doesn't care about. `attachments` are
- *  absolute local file paths a media surface uploads; text-only surfaces
- *  (Slack, for now) ignore them. */
+/** An outbound message headed for the surface. `attachments` are absolute local
+ *  file paths, only for a bridge that takes files. */
 export type BridgeOutbound = { from: string; text: string; attachments?: string[] }
 
 /** The operations a bridge needs from the infra. The bridge calls these once it
@@ -53,6 +51,8 @@ export type Bridge = {
   kind: 'telegram' | 'slack'
   /** The surface target (telegram chat id / slack channel id), for /status. */
   target: string
+  /** Whether it uploads the files of an outbound message. */
+  takesFiles: boolean
   /** Connect to the surface and wire it to the host. Resolves once connected. */
   start: (host: BridgeHost) => Promise<void>
   /** Whether the transport is currently connected. */
@@ -367,6 +367,7 @@ function createTelegramBridge(botToken: string, chatId: string): Bridge {
 
   return {
     kind: 'telegram',
+    takesFiles: true,
     target: chatId,
     connected: () => healthy,
     health: () => pollHealth.snapshot(healthy),
@@ -552,6 +553,7 @@ function createSlackBridge(appToken: string, botToken: string, channelId: string
 
   return {
     kind: 'slack',
+    takesFiles: false,
     target: channelId,
     connected: () => connected,
     // Socket Mode is PUSH, not polling — the poll fields are structurally
