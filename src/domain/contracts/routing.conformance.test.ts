@@ -1,127 +1,105 @@
-/**
- * Routing conformance — the executable form of the routing contract.
- * RED BY ABSENCE until D6 lands `src/domain/routing/index.ts` exporting
- * `routing: RoutingContract`.
- */
+/** Routing conformance: where a message goes, and what is recorded of it. */
 
 import { describe, expect, test } from 'bun:test'
-import type { RoutingContract, SendCommand } from './routing.ts'
+import { routing } from '../routing/index.ts'
+import type { RoutingFacts, SendCommand } from './routing.ts'
 
-const IMPL_PATH: string = '../routing/index.ts'
-const routing: RoutingContract = await import(IMPL_PATH)
-  .then((m) => (m as { routing: RoutingContract }).routing)
-  .catch((err: unknown) => {
-    if (String(err).includes('Cannot find module')) {
-      throw new Error(
-        'RED BY ABSENCE — src/domain/routing/index.ts does not exist yet. ' +
-          'Task D6 implements the RoutingContract; nothing else may (no plausible stubs — design §9).',
-      )
-    }
-    throw err
+const SENSEI = 'sensei'
+const BUILDER = 'builder'
+const SHOP = 'shop'
+
+const toBuilder: SendCommand = { from: SENSEI, to: BUILDER, text: 'Go on.' }
+const known: RoutingFacts = { orchestrator: SENSEI, liveRole: undefined, isDojoAgentEver: true }
+const unknown: RoutingFacts = { ...known, isDojoAgentEver: false }
+
+describe('the stream it is recorded on', () => {
+  const stream = (from: string, to: string, taskId?: number, seat: string | undefined = SENSEI) =>
+    routing.streamFor({ from, to, ...(taskId !== undefined && { taskId }) }, seat)
+
+  test("the task it names, else the recipient's, or the speaker's if it goes to the sensei", () => {
+    expect(stream(SENSEI, BUILDER, 12)).toBe('task-12')
+    expect(stream(BUILDER, SENSEI, 12)).toBe('task-12')
+    expect(stream(SENSEI, BUILDER)).toBe('agent-builder')
+    expect(stream(BUILDER, SENSEI)).toBe('agent-builder')
+    expect(stream('chat', SENSEI)).toBe('agent-chat')
+    // A conversation with the sensei stays together, whatever the sensei is called.
+    expect(stream(BUILDER, 'boss', undefined, 'boss')).toBe('agent-builder')
   })
 
-const cmd: SendCommand = { from: 'orchestrator-o', to: 'worker-a', text: 'go' }
-
-describe('streams', () => {
-  test('a task-attributed send lands on the task stream; otherwise the target’s agent stream', () => {
-    expect(routing.streamFor('worker-a', '101')).toBe('task-101')
-    expect(routing.streamFor('worker-a')).toBe('agent-worker-a')
-  })
-})
-
-describe('the queue-vs-adapter line: mailbox-holding, one question asked once', () => {
-  test('a connected dojo agent queues — the mailbox is truth — for BOTH mailbox-holding roles', () => {
-    const d = routing.decideSend(cmd, { liveRole: 'worker', isDojoAgentEver: true })
-    expect(d.route).toBe('queue')
-    if (d.route === 'queue') {
-      expect(d.data.queued).toBe(true) // the admission flag, set here and only here
-      expect(d.data.agent).toBe('worker-a')
-      expect(d.stream).toBe('agent-worker-a')
-    }
-    const toSensei = routing.decideSend(
-      { ...cmd, from: 'worker-a', to: 'orchestrator-o' },
-      { liveRole: 'sensei', isDojoAgentEver: true },
-    )
-    expect(toSensei.route).toBe('queue')
-    // A LIVE mailbox-holder queues regardless of the record — the live
-    // session decides when present (codex pass, 092).
-    const liveButUnrecorded = routing.decideSend(cmd, { liveRole: 'worker', isDojoAgentEver: false })
-    expect(liveButUnrecorded.route).toBe('queue')
+  test("a reserved name has none, so what it writes to the sensei is on the sensei's", () => {
+    for (const from of ['cli', 'api', 'infra']) expect(stream(from, SENSEI), from).toBe('agent-sensei')
   })
 
-  test('a DISCONNECTED dojo agent still queues — being away costs nothing, and the sender is never warned', () => {
-    const d = routing.decideSend(cmd, { liveRole: undefined, isDojoAgentEver: true })
-    expect(d.route).toBe('queue')
-    // The queue branch has no notice mechanism at all — structurally: the
-    // variant carries none. This assertion exists to keep it that way.
-    expect('undeliveredNotice' in d).toBe(false)
+  test('the decision uses it', () => {
+    expect(routing.decideSend({ ...toBuilder, taskId: 12 }, known).stream).toBe('task-12')
+    expect(routing.decideSend({ from: BUILDER, to: SENSEI, text: 'Done?' }, known).stream).toBe('agent-builder')
   })
 
-  test('THE PROVENANCE PIN (D6 hold): one record, two live states, two routes — the pair the conflated facts could not tell apart', () => {
-    // The defect: a dojo agent whose record also holds a user registration.
-    // CONNECTED as user → the live session is where the name is reachable →
-    // adapter. DISCONNECTED → the record decides → QUEUE (the old contract
-    // collapsed both into one tuple, and a merely-away mailbox-holder had
-    // its mail handed to a dead adapter).
-    const connectedAsUser = routing.decideSend(cmd, { liveRole: 'user', isDojoAgentEver: true })
-    expect(connectedAsUser.route).toBe('adapter')
-    const merelyAway = routing.decideSend(cmd, { liveRole: undefined, isDojoAgentEver: true })
-    expect(merelyAway.route).toBe('queue')
-  })
-
-  test('a name connected as a NON-dojo role routes to the adapter even if its record says dojo (live precedence)', () => {
-    const d = routing.decideSend(cmd, { liveRole: 'user', isDojoAgentEver: true })
-    expect(d.route).toBe('adapter')
-  })
-
-  test('an unknown name routes to the adapter, and a failed handover tells the sender — never a silent success', () => {
-    const d = routing.decideSend({ ...cmd, to: 'nobody-ever' }, { liveRole: undefined, isDojoAgentEver: false })
-    expect(d.route).toBe('adapter')
-    if (d.route === 'adapter') {
-      const failed = d.data(false)
-      expect(failed.delivered).toBe(false)
-      expect(failed.queued).toBeUndefined() // never the admission flag on the adapter path
-      expect(d.undeliveredNotice(false)).toBeTruthy()
-      const landed = d.data(true)
-      expect(landed.delivered).toBe(true)
-      expect(d.undeliveredNotice(true)).toBeUndefined()
-    }
+  test("what another dojo writes is on no task, since the number is one of that dojo's", () => {
+    const from = { from: SHOP, to: SENSEI, text: 'Ready.', taskId: 12 }
+    expect(routing.decideSend(from, { ...known, senderPeerDescription: 'the shop' }).stream).toBe('agent-shop')
   })
 })
 
-describe('enrichment and payload fidelity', () => {
-  test('a peer sender is enriched from the receiver’s OWN record — frozen, not sender-supplied — on BOTH routes', () => {
-    const d = routing.decideSend(
-      { ...cmd, from: 'peer-dojo' },
-      { liveRole: 'worker', isDojoAgentEver: true, senderPeerDescription: 'the demo dojo' },
-    )
-    expect(d.route).toBe('queue')
-    if (d.route === 'queue') {
-      expect(d.data.senderRole).toBe('peer')
-      expect(d.data.peerDescription).toBe('the demo dojo')
-    }
-    const viaAdapter = routing.decideSend(
-      { ...cmd, from: 'peer-dojo', to: 'bridge-user' },
-      { liveRole: undefined, isDojoAgentEver: false, senderPeerDescription: 'the demo dojo' },
-    )
-    expect(viaAdapter.route).toBe('adapter')
-    if (viaAdapter.route === 'adapter') {
-      expect(viaAdapter.data(true).senderRole).toBe('peer')
-      expect(viaAdapter.data(true).peerDescription).toBe('the demo dojo')
+describe('mailbox or handed over', () => {
+  const route = (liveRole: RoutingFacts['liveRole'], isDojoAgentEver: boolean) =>
+    routing.decideSend(toBuilder, { orchestrator: SENSEI, liveRole, isDojoAgentEver }).route
+
+  test('an agent of the dojo has a mailbox, also while it is away', () => {
+    expect([route('worker', true), route('sensei', true), route(undefined, true)]).toEqual(['queue', 'queue', 'queue'])
+    // It is connected, so it is one, whatever the record says.
+    expect(route('worker', false)).toBe('queue')
+  })
+
+  test('a chat, another dojo and an unknown name have none', () => {
+    expect([route('user', false), route('peer', false), route(undefined, false)]).toEqual([
+      'adapter',
+      'adapter',
+      'adapter',
+    ])
+    // A name that is connected as a chat now, and was an agent once.
+    expect(route('user', true)).toBe('adapter')
+  })
+
+  test('mail for a mailbox is marked as such, and nobody is warned', () => {
+    const decision = routing.decideSend(toBuilder, known)
+    expect(decision).toEqual({
+      route: 'queue',
+      stream: 'agent-builder',
+      data: { agent: BUILDER, from: SENSEI, text: 'Go on.', queued: true },
+    })
+  })
+
+  test("what is handed over says whether it arrived, and the sender hears if it didn't", () => {
+    const decision = routing.decideSend(toBuilder, unknown)
+    if (decision.route !== 'adapter') throw new Error('an unknown name has no mailbox')
+    expect(decision.data(false)).toEqual({ agent: BUILDER, from: SENSEI, text: 'Go on.', delivered: false })
+    expect(decision.data(true)).toMatchObject({ delivered: true })
+    expect(decision.undeliveredNotice(false)).toBeTruthy()
+    expect(decision.undeliveredNotice(true)).toBeUndefined()
+  })
+})
+
+describe('what is recorded of the message', () => {
+  /** On both routes. */
+  const recorded = (cmd: Partial<SendCommand>, facts: Partial<RoutingFacts> = {}) =>
+    [known, unknown].map((base) => {
+      const decision = routing.decideSend({ ...toBuilder, ...cmd }, { ...base, ...facts })
+      return decision.route === 'queue' ? decision.data : decision.data(true)
+    })
+
+  test('its files, and from a chat when it was sent and its number there', () => {
+    const extra = { sentAt: '2026-03-04T10:42:15.120Z', sourceId: '77', attachments: ['/tmp/login.png'] }
+    for (const data of recorded(extra)) expect(data).toMatchObject(extra)
+    for (const data of recorded({ attachments: [] })) {
+      expect(Object.keys(data).filter((key) => key in extra)).toEqual([])
     }
   })
 
-  test('attachments ride only when present; text and sender always do', () => {
-    const bare = routing.decideSend(cmd, { liveRole: 'worker', isDojoAgentEver: true })
-    if (bare.route === 'queue') expect('attachments' in bare.data).toBe(false)
-    const withFiles = routing.decideSend(
-      { ...cmd, attachments: ['/tmp/a.png'] },
-      { liveRole: 'worker', isDojoAgentEver: true },
-    )
-    if (withFiles.route === 'queue') {
-      expect(withFiles.data.attachments).toEqual(['/tmp/a.png'])
-      expect(withFiles.data.from).toBe('orchestrator-o')
-      expect(withFiles.data.text).toBe('go')
+  test('another dojo by the description that this one has of it', () => {
+    for (const data of recorded({ from: SHOP }, { senderPeerDescription: 'the shop' })) {
+      expect(data).toMatchObject({ from: SHOP, senderRole: 'peer', peerDescription: 'the shop' })
     }
+    for (const data of recorded({})) expect(data.senderRole).toBeUndefined()
   })
 })

@@ -195,7 +195,8 @@ export type SendData = {
   /** The addressee. Absent only on a translated `reply`, which doesn't say who
    *  held the seat: it goes to the orchestrator. */
   agent?: AgentName
-  from: AgentName | 'infra' | 'api'
+  /** The writer, or a reserved name (`agents.ts`): `infra`, `api` or `cli`. */
+  from: AgentName
   text: string
   /** When the human actually sent it — bridge bursts otherwise collapse onto one
    *  record-time. */

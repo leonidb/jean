@@ -37,7 +37,7 @@ type Line = {
   after: number
 }
 
-/** The server started: nobody is connected yet, and no text counts as shown. */
+/** The server started: nobody is connected yet. */
 export type StartedLine = Line & { kind: 'started'; version: string }
 
 /** An announcement that the agent's session took. */
@@ -65,8 +65,10 @@ export type AnsweredLine = Line & {
    *  agent got. It can name the path of a missing file, but never holds anything
    *  else that `fields` leaves out. */
   error?: string
-  /** The messages whose text came with it, by a fetch, a summary or the inbox line. */
+  /** The messages whose text came with it, by a fetch or a summary. */
   ids?: readonly number[]
+  /** Those among them that couldn't be told in full, and why (`messages.ts`). */
+  untold?: readonly { id: number; why: string }[]
 }
 
 export type ActivityLine = StartedLine | AnnouncedLine | AnsweredLine

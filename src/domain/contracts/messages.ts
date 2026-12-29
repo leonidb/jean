@@ -38,7 +38,9 @@
  * EVERY KIND THAT CAN HAVE A RECIPIENT HAS A TEXT HERE, as it has a row in
  * `resolution.ts`. A new kind declares both before it is written. If an event
  * lacks something that its text takes, the text is "This can't be told in full:
- * task-reminder.", with its kind. So every message can be read and cleared.
+ * task-reminder.", with its kind, and a `quote` it has comes all the same. So every
+ * message can be read and cleared. Why it can't is in `untold`, for the shell to
+ * write down (`activity.ts`).
  *
  * ── WHOSE WORDS ──
  *
@@ -143,49 +145,48 @@
  *                              "builder made a call to Jean again."
  *     several tasks            "… Tasks 12 T and 15 T were in progress with builder.
  *                              …"
- *   register, disconnect       "builder connected." / "builder disconnected."
+ *   register, disconnect       "builder connected." / "builder disconnected." A chat is
+ *                              only the bridge: "The human's chat dashboard connected."
+ *                              And "The dojo shop connected."
  *   trigger-fired              "The trigger morning-brief fired." The prompt is the
  *                              `quote`
  *   wiki-consolidated          "The librarian updated the wiki: 3 pages changed, 1
  *                              new." If it left something open, also: "It couldn't
  *                              settle 2 things. Settle them or ask the human, and
  *                              memorize the answers." The `quote` has them, each on
- *                              a line of its own
- *   greet                      "You connected, and no mail was waiting."
+ *                              a line of its own. A number the event lacks is 0
+ *   greet                      "You connected. If you need to get up to speed,
+ *                              `list_tasks` shows the open tasks, and
+ *                              `GET /history?last=20` with the tool `infra` shows
+ *                              what happened last."
  *
  * Three tasks or more in one text: "tasks 12 T, 15 T and 18 T", and without the
- * titles "task 12, 15 or 18".
+ * titles "task 12, 15 or 18". One of a thing is told as one: "1 open task had …
+ * shows how it stands.", "1 page changed", "It couldn't settle 1 thing. Settle it
+ * or ask the human, and memorize the answer." How long something took is told in
+ * minutes, and from a day on in whole days: "a day", "2 days".
  *
  * ── THE INBOX LINE ──
  *
- * What is waiting for an agent, with every answer it gets (`commands.ts`):
+ * How much is waiting for an agent, with every answer it gets (`commands.ts`):
  *
- *   "[inbox] 3 messages pending, 1 from the human. New:
- *   - The human wrote, through chat.
- *   - The time set for task 12 has come: T. Status: waiting for the human.
- *   Read them with the inbox tool when you finish the current step; acking is what
- *   clears them."
+ *   "[inbox] 3 messages pending, 1 from the human. Read them with the inbox tool
+ *   when you finish the current step; acking is what clears them."
  *
- * With nothing new, the number alone: "[inbox] 3 messages pending, 1 from the
- * human. Read them …" A single one: "[inbox] 1 message pending, from the human."
+ * A single one: "[inbox] 1 message pending, from the human. Read it with the inbox
+ * tool when you finish the current step; acking is what clears it." With none from
+ * the human, "[inbox] 3 messages pending. Read them …"
  *
- * NEW is a message whose text this session of the agent hasn't got yet, by this
- * line, a fetch or a summary that shows all of it. So the line beside a summary
- * doesn't repeat it. The shell keeps that in memory for each agent. `deliveredVia`
- * doesn't say it: it is one mark for all recipients, and an announcement sets it,
- * which has only the number. After a restart a text can come a second time.
- *
- * THE TEXT ONLY, never the `quote` or a code. In the order of a fetch, as many
- * whole ones as fit. If some don't, "New, 5 of 9:", and they stay new, so they
- * come with the next answer.
+ * ONLY THE NUMBERS, never a text (ruled 2026-12-29): it stands under an answer that
+ * is about something else, so it is always as short as this.
  *
  * What the types cannot enforce, and what does: that every kind with a recipient
  * has a text, whose words stand where, that nothing but the names and the moment
- * comes from outside the event, and that the inbox line has only whole texts within
- * its limit, are held by `messages.conformance.test.ts`.
+ * comes from outside the event, and what the inbox line says are held by
+ * `messages.conformance.test.ts`.
  */
 
-import type { AckCode, FetchedEvent } from './mailbox.ts'
+import type { AckCode, FetchedEvent, MailboxCounts } from './mailbox.ts'
 import type { TaskMoment } from './tasks.ts'
 import type { AgentName, AgentRole, Time } from './vocabulary.ts'
 
@@ -195,6 +196,7 @@ export type Message = {
   /** When it happened. For the human's words, when they were sent (`sentAt`), not
    *  when the bridge brought them. */
   time: Time
+  /** The task whose stream the event is on. Not what another dojo names. */
   taskId?: number
   code: AckCode
   /** Jean's sentence for this reader. */
@@ -212,23 +214,18 @@ export type MessageNames = {
   roleOf: (name: AgentName) => AgentRole | undefined
 }
 
-/** What the inbox line is made of. */
-export type Waiting = {
-  /** Everything the agent hasn't acknowledged, and how much of it is the human's. */
-  pending: number
-  fromHuman: number
-  /** The `text` of each message that is new to it, in the order of a fetch. */
-  fresh: readonly string[]
-}
-
 /** `export const messages: MessagesContract`, src/domain/messages/. */
 export type MessagesContract = {
   /** What one event of the reader's mailbox says to it. `moment` is
-   *  `tasks.momentOf` this event. */
-  messageFor: (mail: FetchedEvent, reader: AgentName, names: MessageNames, moment: TaskMoment | undefined) => Message
+   *  `tasks.momentOf` this event. `untold`: what was wrong if it can't be told in
+   *  full, for whoever looks for the cause. The agent doesn't get it. */
+  messageFor: (
+    mail: FetchedEvent,
+    reader: AgentName,
+    names: MessageNames,
+    moment: TaskMoment | undefined,
+  ) => { message: Message; untold?: string }
 
-  /** The inbox line, of at most `limit` characters (`commands.ts`). `shown`
-   *  is how many of `fresh` are in it: only these aren't new any more. Undefined
-   *  when nothing is pending. */
-  lineFor: (waiting: Waiting, limit: number) => { line: string; shown: number } | undefined
+  /** The inbox line. Undefined when nothing is pending. */
+  lineFor: (counts: MailboxCounts) => string | undefined
 }

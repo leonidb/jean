@@ -83,7 +83,7 @@
  * Two views of ONE mailbox, `summary` and `full`. Only the full one, here a
  * FETCH, carries payloads and codes. What an agent sees of an event is its
  * message: the shell puts `messageFor` between this module and the agent, for the
- * summary's preview too. All reads are pure functions of (state, arguments) —
+ * summary too. All reads are pure functions of (state, arguments) —
  * they mutate nothing (P7: progress is only by acknowledgement) and cache
  * nothing (P10: every answer is derived from the state passed in; a second
  * source for "what is mine" is the 059 class).
@@ -94,8 +94,9 @@
  * what a human wrote is never what is missing while anything else is there.
  *
  * NO KIND OF EVENT AND NO GROUP in the summary: an agent doesn't know the kinds,
- * and a preview starts with Jean's sentence, so it says which messages are the
- * human's.
+ * and Jean's sentence says which messages are the human's. That sentence is never
+ * cut, only somebody else's words, so an agent that read the summary knows what
+ * each message is about.
  *
  * What the types cannot enforce, and what does: that codes really are
  * content-derived, that historical acks fold as described, that authorization
@@ -132,9 +133,12 @@ export type SenderOf = (event: StoredEvent) => AgentName | undefined
 export type ViewFacts = {
   roleOf: (name: AgentName) => AgentRole | undefined
   senderOf: SenderOf
-  /** The event's message for this reader, `text` and then `quote`. */
-  wordsOf: (event: StoredEvent) => string
+  /** The words of the event's message for this reader (`messages.ts`). */
+  wordsOf: (event: StoredEvent) => Words
 }
+
+/** Jean's sentence and somebody else's words, kept apart as in the message. */
+export type Words = { text: string; quote?: string }
 
 /** Opaque — constructed by `initial()`, evolved by `fold`, read through the
  *  contract's functions only. Its internals are the implementation's. */
@@ -161,7 +165,7 @@ export type ClearedPair = {
  * The data of the single `ack` event the shell appends for this decision.
  * Extends the historical shape additively (vocabulary `AckData`): old folds
  * read `eventIds` and still clear correctly during a fallback window; new
- * folds read `caller` + `pairs` and clear per-pair.
+ * folds read `caller` + `cleared` and clear per-pair.
  */
 export type AckRecordData = {
   /** The cleared events' ids — the historical field, kept so the OLD fold
@@ -207,9 +211,12 @@ export type SummaryLine = {
   id: number
   /** Who wrote it. Undefined if nobody did, as with a changed status. */
   from: AgentName | undefined
-  /** The start of the message — enough to triage, not enough to derive a
-   *  code from. */
-  preview: string
+  /** Jean's sentence, whole. */
+  text: string
+  /** The quote on one line, a run of spaces and line breaks as one space, and if
+   *  that has more than 80 characters, the first 80 and "…": enough to triage, not
+   *  enough to derive a code from. */
+  quote?: string
   ageMs: number
 }
 
@@ -270,16 +277,4 @@ export type MailboxContract = {
     pairs: readonly AckPair[],
     deliveredVia: (eventId: number) => DeliveredVia | undefined,
   ) => AckDecision
-
-  /** Idempotent answer: of the requested ids, how many are NOT currently
-   *  held by the caller. Two racing ackers of one pair both read success —
-   *  which one did the clearing is a distinction nobody needs. DOCUMENTED
-   *  LIMIT (blessed, task 083): an id whose event has fully cleared — or
-   *  never existed — also counts, because the state is bounded by PENDING,
-   *  not by the log; distinguishing cleared-long-ago from never-held needs
-   *  the log, and attribution questions are answered there, not here. The
-   *  live path is unaffected: a non-recipient acking a PENDING event of
-   *  someone else's still reads 0 (its pair never existed while the entry
-   *  does), which is what the authorization test pins. */
-  acknowledgedCount: (stateAfter: MailboxState, caller: AgentName, requestedIds: readonly number[]) => number
 }

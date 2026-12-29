@@ -42,7 +42,7 @@
   .title { fill: var(--ink); font-weight: 650; font-size: 22px; }
   .lede { fill: var(--muted); font-size: 15px; }
 </style>
-<svg viewBox="0 0 1280 530" role="img" aria-label="A sender, an agent or the human, sends a message to the mailbox on the Jean server. The mailbox announces to the agent how many messages are waiting, and whether a human is waiting. The agent fetches them, and each comes with a code. The agent acknowledges each one with its id and code. The message stays pending for each recipient until that one acknowledges it, and is announced again and again until then. Without a fetch there is no code, so nothing to acknowledge with.">
+<svg viewBox="0 0 1280 530" role="img" aria-label="A sender, an agent or the human, sends a message to the mailbox on the Jean server. The mailbox announces to the agent how many messages are waiting, and whether the human is among their senders. The agent fetches them, and each comes with a code. The agent acknowledges each one with its id and code. The message stays pending for each recipient until that one acknowledges it, and is announced again and again until then. Without a fetch there is no code, so nothing to acknowledge with.">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--flow)"/></marker>
   </defs>
@@ -79,7 +79,7 @@
   <circle class="step" cx="616" cy="246" r="11"/>
   <text class="num" x="616" y="250.5">2</text>
   <text class="say" x="850" y="252">“3 messages waiting”</text>
-  <text class="label" x="850" y="284">only a count, and whether a human is waiting</text>
+  <text class="label" x="850" y="284">only a count, and whether the human wrote</text>
 
   <!-- 3 fetch, and what comes back -->
   <path class="flow" d="M1113 330H590" marker-end="url(#a)"/>

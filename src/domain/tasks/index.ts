@@ -21,6 +21,7 @@ import {
   type Time,
   taskIdFromStream,
 } from '../contracts/vocabulary.ts'
+import { isName } from '../names.ts'
 
 // ── State ────────────────────────────────────────────────────────
 
@@ -62,8 +63,6 @@ function canTransition(from: TaskStatus, to: TaskStatus): boolean {
 // ── The fold ─────────────────────────────────────────────────────
 
 type Roster = (name: AgentName) => boolean
-
-const isName = (value: unknown): value is AgentName => typeof value === 'string' && value !== ''
 
 function statusIn(value: unknown): TaskStatus | undefined {
   if (value === 'assigned') return 'todo'

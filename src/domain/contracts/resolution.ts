@@ -29,8 +29,8 @@
  *   trigger-fired targeting X                 → X (agent triggers; headless
  *                                               runs spawn, nothing to mail)
  *   agent-probe (idle-liveness ping)          → the pinged worker
- *   greet (queued only; a self-directed seat  → data.agent — THE GREET IS
- *     connected to a quiet dojo; task 133)      ORDINARY MAIL. It is not a
+ *   greet (queued only; a sensei that         → data.agent — THE GREET IS
+ *     connects)                                 ORDINARY MAIL. It is not a
  *                                               second push path: it enters
  *                                               its recipient's mailbox and
  *                                               is announced, repeated and
@@ -57,15 +57,12 @@
  *                                               one; without the row's own
  *                                               minus, the orchestrator's
  *                                               register would be in its
- *                                               mailbox when the greet is
- *                                               minted, and no seat would
- *                                               ever be greeted again — and
+ *                                               mailbox beside the greet,
+ *                                               which says the same — and
  *                                               its own disconnect would be
  *                                               its next session's first
  *                                               ack (the noise task 050
- *                                               flagged; the greet now
- *                                               carries the "you restarted"
- *                                               fact). The subject test is
+ *                                               flagged). The subject test is
  *                                               by SEAT (subject ≠ the
  *                                               recorded orchestrator), not
  *                                               by role. The register half

@@ -72,8 +72,8 @@ import type {
   RegistrationVerdict,
   SessionClass,
 } from '../contracts/agents.ts'
-import { RESERVED_NAMES } from '../contracts/agents.ts'
 import type { AgentName, AgentRole, RegisterData, StoredEvent } from '../contracts/vocabulary.ts'
+import { isReserved } from '../names.ts'
 
 // ── State ────────────────────────────────────────────────────────
 
@@ -137,8 +137,6 @@ const fold = (state: AgentsState, event: StoredEvent): AgentsState => {
 
 // ── Rules ────────────────────────────────────────────────────────
 
-const isReservedName = (name: string): boolean => (RESERVED_NAMES as readonly string[]).includes(name)
-
 const roleOf = (state: AgentsState, name: AgentName, liveRole?: AgentRole): AgentRole | undefined => {
   // The live session wins: the caller is holding the connection, so its answer
   // is newer than anything the log can say.
@@ -190,7 +188,7 @@ const decideRegistration = (cmd: RegistrationCommand): RegistrationVerdict => {
   // 1. RESERVED, before anything else: the name is wrong whatever the
   //    session facts are, and admitting it would corrupt authorship rather
   //    than merely crowd a seat.
-  if (isReservedName(cmd.name)) return { kind: 'refuse-reserved' }
+  if (isReserved(cmd.name)) return { kind: 'refuse-reserved' }
 
   // 2. INCUMBENT RESOLUTION, before the seat rule — see the header.
   if (cmd.incumbent !== undefined) {
@@ -241,7 +239,7 @@ export const agents: AgentsContract = {
   initial: () => seal({ names: new Map(), orchestrator: undefined }),
   fold,
 
-  isReservedName,
+  isReservedName: isReserved,
 
   isDojoAgent: (state, name) => {
     const record = registry(state).names.get(name)

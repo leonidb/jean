@@ -1,14 +1,13 @@
 /** Who reads an event, and who wrote it (`contracts/resolution.ts`). */
 
-import { RESERVED_NAMES } from '../contracts/agents.ts'
 import type { ResolutionContext, ResolutionContract } from '../contracts/resolution.ts'
-import { type AgentName, type KnownKind, type StoredEvent, taskIdFromStream } from '../contracts/vocabulary.ts'
+import { type KnownKind, type StoredEvent, taskIdFromStream } from '../contracts/vocabulary.ts'
+import { isName, isReserved } from '../names.ts'
 
 /** Without leaving out the author: `resolve` does that, for every kind. */
 type Resolver = (event: StoredEvent, ctx: ResolutionContext) => readonly unknown[]
 
 const field = (event: StoredEvent, key: string): unknown => (event.data as Record<string, unknown> | null)?.[key]
-const isName = (value: unknown): value is AgentName => typeof value === 'string' && value !== ''
 
 const nobody: Resolver = () => []
 const theOrchestrator: Resolver = (_event, ctx) => [ctx.orchestrator]
@@ -70,8 +69,6 @@ const READERS: Record<KnownKind, Resolver> = {
 
 /** `agent` is the speaker in these two only; elsewhere the event is for it or about it. */
 const AUTHOR_FIELD: Readonly<Record<string, string>> = { send: 'from', 'task-comment': 'agent', memory: 'agent' }
-
-const isReserved = (name: string): boolean => (RESERVED_NAMES as readonly string[]).includes(name)
 
 const authorOf: ResolutionContract['authorOf'] = (event) => {
   const key = Object.hasOwn(AUTHOR_FIELD, event.type) ? AUTHOR_FIELD[event.type] : undefined

@@ -357,6 +357,9 @@ describe('creating and correcting', () => {
     ])
     expect(b.task()).toMatchObject({ description: 'Under a second.', playbook: 'build' })
     expect(update({ description: 'Under a second.' })).toEqual([])
+    // What a correction doesn't name stays.
+    expect(update({ title: 'Fast login page' })).toEqual([{ title: 'Fast login page', actor: SENSEI }])
+    expect(b.task()).toMatchObject({ title: 'Fast login page', description: 'Under a second.', playbook: 'build' })
     expect(update({ playbook: null })).toEqual([{ playbook: null, actor: SENSEI }])
     expect(b.task().playbook).toBeUndefined()
     expect(update({ playbook: null }), 'it has none already').toEqual([])
@@ -542,6 +545,9 @@ describe('what the other modules ask', () => {
     expect(claim(BUILDER), 'a comment doesn’t move it').toBe(b.task().statusSince)
     const [, handed] = b.assign(ARCHITECT)
     expect(claim(ARCHITECT)).toBe(handed?.ts as string)
+    b.clock.advance(MINUTE)
+    b.fold(b.log.append('task-handed', 'task-1', { agent: ARCHITECT, actor: SENSEI }))
+    expect(claim(ARCHITECT), 'nor does giving it to the one that has it').toBe(handed?.ts as string)
 
     // The newest of several, and one whose time nobody can read is none.
     b.clock.advance(MINUTE)
@@ -580,6 +586,9 @@ describe('reading the log', () => {
       ['task-status', 'task-one', { from: 'todo', to: 'done' }],
       ['task-unsubscribed', 'task-1', { agent: TESTER, actor: SENSEI }],
       ['task-unsubscribed', 'task-1', null],
+      ['task-status', 'task-1', { from: 'in-progress', to: 'active' }],
+      ['task-handed', 'task-1', { agent: 7, actor: SENSEI }],
+      ['task-handed', 'task-1', { agent: null, actor: SENSEI }],
       ['task-archived', 'task-1', { reason: 'from a newer Jean' }],
     ]
     let checked = 0

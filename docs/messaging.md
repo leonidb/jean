@@ -1,18 +1,18 @@
 # Messaging
 
-Every agent in a dojo has a mailbox on the dojo's server. A message, a task change or a reminder addressed to an agent lands there and stays until that agent acknowledges it. What reaches the agent's session by itself is only an announcement that mail is waiting, and every answer to a call of its own says in a sentence what each new message is about. The agent fetches the mail in full, decides what to do with it, and acknowledges it with a code it could only get by reading it. Until it does, the server keeps announcing.
+Every agent in a dojo has a mailbox on the dojo's server. A message, a task change or a reminder addressed to an agent lands there and stays until that agent acknowledges it. What reaches the agent's session by itself is only an announcement that mail is waiting, and every answer to a call of its own says how many messages are waiting. The agent fetches the mail in full, decides what to do with it, and acknowledges it with a code it could only get by reading it. Until it does, the server keeps announcing.
 
 Which of this the code enforces, which the agents' skills instruct, and what is left to the agents' judgment is the subject of [Guarantees, soft instructions and flexibility](guarantees.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/message-flow-dark.png">
-  <img alt="A sender, an agent or the human, sends a message to a mailbox on the Jean server. The server announces to the recipient only how many messages are waiting, and whether a human is among their senders. The recipient fetches the messages, each with a code, and acknowledges each by id and code. A message stays pending for each recipient until that one acknowledges it, and until then it is announced again and again. Without a fetch there is no code to acknowledge with." src="diagrams/message-flow-light.png">
+  <img alt="A sender, an agent or the human, sends a message to a mailbox on the Jean server. The server announces to the recipient only how many messages are waiting, and whether the human is among their senders. The recipient fetches the messages, each with a code, and acknowledges each by id and code. A message stays pending for each recipient until that one acknowledges it, and until then it is announced again and again. Without a fetch there is no code to acknowledge with." src="diagrams/message-flow-light.png">
 </picture>
 
 ## Design principles
 
 - **Nothing waits on an agent reporting its own state.** No hook tells the server that an agent finished or went idle. Mail stays pending until it is acknowledged, and an agent that stopped without a word is still announced to, so one missed signal can't strand a message.
-- **Announce, don't deliver.** An announcement carries a count, and an answer to the agent's own call adds Jean's sentence about each new message. What somebody wrote comes only when the agent fetches it, so mail never lands in the middle of a step as a wall of text.
+- **Announce, don't deliver.** An announcement carries only a count, and so does the inbox line under the answers to an agent's calls. What the messages say comes only when the agent asks for it, so mail never lands in the middle of a step as a wall of text.
 - **An agent reads messages, not events.** Each event becomes one message that says in plain words what happened.
 - **One entry per recipient.** A message to several agents is pending separately for each, and one agent's acknowledgement never clears another's.
 - **Read before clear.** Acknowledging takes a code that only a full read returns.
@@ -127,16 +127,13 @@ Nothing here asks whether an agent is busy or has stopped: both are announced to
 
 ### The inbox line
 
-While an agent has unacknowledged mail, every answer to its calls to the server ends with an inbox line, whatever the call and also if it was refused. A message that is new to the agent comes with its text, and after that only the number is left:
+While an agent has unacknowledged mail, every answer to its calls to the server ends with an inbox line, whatever the call and also if it was refused:
 
 ```
-[inbox] 3 messages pending, 1 from the human. New:
-- The human wrote, through chat.
-- The time set for task 12 has come: "Faster login page". Status: waiting for something outside.
-Read them with the inbox tool when you finish the current step; acking is what clears them.
+[inbox] 3 messages pending, 1 from the human. Read them with the inbox tool when you finish the current step; acking is what clears them.
 ```
 
-So an agent that is busy with calls to the server learns about new mail with the next one, and an agent that makes none from the announcement. Somebody else's words and the ack code come only with `full`, so the line clears nothing. New texts that don't fit come with the next answer. Seeing the line counts as being told: the current announcement is discharged, and the repeats go on only if the mail stays unacknowledged.
+So an agent that is busy with calls to the server learns about new mail with the next one, and an agent that makes none from the announcement. The line has only the numbers, since it stands under an answer that is about something else. What each message is about, `summary` says. Seeing the line counts as being told: the current announcement is discharged, and the repeats go on only if the mail stays unacknowledged.
 
 ### Human mail comes first
 
@@ -156,7 +153,7 @@ The sensei doesn't see a worker's session, so what it should know has to be sent
 
 ## Left to the agents
 
-When to stop and read is the agent's call: an announcement says how much is waiting, the inbox line what is new, and the summary is enough to decide whether any of it matters now. The skills tell an agent to finish its current step first, to start from the summary when many messages are waiting and fetch those it is about to handle, and to acknowledge a message once it has decided what to do with it, even when the decision is to hold it. What to do with a message, and whom to ask, is the agent's own judgment.
+When to stop and read is the agent's call: an announcement and the inbox line say how much is waiting, and the summary is enough to decide whether any of it matters now. The skills tell an agent to finish its current step first, to start from the summary when many messages are waiting and fetch those it is about to handle, and to acknowledge a message once it has decided what to do with it, even when the decision is to hold it. What to do with a message, and whom to ask, is the agent's own judgment.
 
 ## Defaults
 

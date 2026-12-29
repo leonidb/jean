@@ -3,11 +3,10 @@
 import type { EventFormat } from '../../es/index.ts'
 import { type EventsContract, FORMAT } from '../contracts/events.ts'
 import { type StoredEvent, taskIdFromStream, taskStream } from '../contracts/vocabulary.ts'
+import { isName } from '../names.ts'
 
 type Fields = Record<string, unknown>
 type Translated = Pick<StoredEvent, 'type'> & { data: Fields }
-
-const isName = (value: unknown): value is string => typeof value === 'string' && value !== ''
 
 /** Read as format 1 was read then: text without an offset in this machine's zone. */
 function timeOf(value: unknown): string | undefined {

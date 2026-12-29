@@ -174,7 +174,9 @@
  * would allow. `assigned`, a status until 2026-12-27, is `todo`. Format 1's
  * `task-blocked`, `task-reverted`, and its `task-updated` that names an agent
  * never reach it: they are translated as the log is read (`events.ts`).
- * A `playbook` of `null` in a `task-created` is no playbook.
+ * A `playbook` of `null` in a `task-created` is no playbook. A `task-status` to a
+ * status that doesn't exist changes nothing, and neither does a `task-handed`
+ * whose `agent` is there but is no name: it doesn't say "nobody".
  * A duplicate `task-created` for an existing id is ignored — FIRST WINS
  * (ruled, task 083): the old fold appended a second board entry under the
  * same id, an accident left behind; logs are permanent and a replay must

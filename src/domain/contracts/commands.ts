@@ -71,11 +71,11 @@
  * fit is left out from the end, in whole lines, and a line after the tasks says how
  * many: "437 more didn't fit." Over HTTP that number is `more`.
  *
- * HOW MUCH FITS INTO AN ANSWER, for every tool: 48,000 characters. The inbox line
- * comes beside it, with at most 2,000 characters. `inbox`, `get_task`, `list_tasks`
- * and `search` leave out what is over, always whole messages, comments, tasks or
- * results. One that is longer by itself comes all the same, alone, since it could
- * never be read otherwise. Only `infra` cuts in the middle, and says so.
+ * HOW MUCH FITS INTO AN ANSWER, for every tool: 48,000 characters, and the inbox
+ * line comes beside it. `inbox`, `get_task`, `list_tasks` and `search` leave out what
+ * is over, always whole messages, comments, tasks or results. One that is longer by
+ * itself comes all the same, alone, since it could never be read otherwise. Only
+ * `infra` cuts in the middle, and says so.
  *
  * WHAT IS WRONG IS SAID (ruled 2026-12-28). A wrong call is refused with the
  * reason, and never gets an answer that looks right. So an empty list always means
@@ -145,18 +145,17 @@
  *
  * ── WHAT IS WAITING ──
  *
- * EVERY ANSWER TO AN AGENT also brings what is waiting for it, the inbox line
+ * EVERY ANSWER TO AN AGENT also says how much is waiting for it, the inbox line
  * (`messages.ts`): with every command, done or refused, and with every other
  * call, `inbox`, `ack` and `infra` among them. A busy agent hears about its mail
  * with its next call, one that makes none by the announcement (`notifier.ts`).
  *
  * IT IS THE CALLER'S, by the name that the call carries, never that of an agent
- * the request asks about. Otherwise one agent would read what waits for another,
+ * the request asks about. Otherwise one agent would hear what waits for another,
  * and the other would count as told.
  *
- * It travels as the header `x-jean-inbox`, since a body can have any form, and
- * percent-encoded: a title with other letters than ASCII, or a line break, would
- * make the whole answer fail. The plugin decodes it and puts it after the answer.
+ * It travels as the header `x-jean-inbox`, since a body can have any form. The
+ * plugin puts it after the answer.
  *
  * ── OLDER CALLERS ──
  *

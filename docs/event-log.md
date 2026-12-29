@@ -47,7 +47,7 @@ From the event log and `.jean/activity.jsonl` next to it, the exact sequence of 
 
 ```
 {"time": "2026-03-04T10:42:20.113Z", "after": 415, "kind": "announced", "agent": "builder", "ids": [412, 415]}
-{"time": "2026-03-04T10:42:31.870Z", "after": 416, "kind": "answered", "agent": "builder", "call": "GET /tasks/12", "result": 200, "ids": [416]}
+{"time": "2026-03-04T10:42:31.870Z", "after": 416, "kind": "answered", "agent": "builder", "call": "GET /inbox?view=summary", "result": 200, "ids": [412, 415, 416]}
 {"time": "2026-03-04T10:43:02.006Z", "after": 418, "kind": "answered", "agent": "builder", "call": "POST /commands/comment", "result": 200, "wrote": [418]}
 {"time": "2026-03-04T10:43:40.318Z", "after": 418, "kind": "answered", "agent": "builder", "call": "POST /commands/comment", "result": 404, "fields": {"taskId": 21}, "error": "There is no task 21."}
 {"time": "2026-03-04T11:15:44.521Z", "after": 431, "kind": "started", "version": "1.4.0"}
