@@ -35,12 +35,8 @@
  * event with a higher number is left as it is.
  *
  * NOBODY'S MAIL CHANGES. A translated log gives the same recipients and pending
- * mail as before, and the same board, where an agent that a task was only
- * queued for now is its owner and `assigned` is `todo`. Ack codes are computed from the event as it is read:
- * one fetched before the update for a translated event clears nothing
- * afterwards, and fetching again gives the new one, as with any stale code.
- * One kind of mail is added: a comment that named task 012 as "12" got a stream
- * that was no task's, and reached nobody. Now it is on the task, and unread.
+ * mail as an untranslated one, and the same board, where an agent that a task was
+ * queued for is its owner and `assigned` is `todo`.
  *
  * ── FORMAT 2 ──
  *

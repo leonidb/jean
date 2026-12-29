@@ -163,8 +163,6 @@
  * `POST /send` STAYS beside the command: it is also how dojos write to each other,
  * and the other one can have an older Jean. So a `taskId` in it can be text, which
  * is read as a number, and one that is no task here is left out instead of refused.
- * The routes that changed tasks before are gone, and a call to one gets the
- * ordinary 404.
  *
  * AN OLD PLUGIN is refused, because it would send comments and messages over the
  * WebSocket. A plugin says its version when it connects and on every call. One

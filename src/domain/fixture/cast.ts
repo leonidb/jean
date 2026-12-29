@@ -20,7 +20,15 @@
  * legal cast member.
  */
 
-import type { AgentName, AgentRole, KindDataMap, KnownKind, SendData, StoredEvent } from '../contracts/vocabulary.ts'
+import {
+  type AgentName,
+  type AgentRole,
+  agentStream,
+  type KindDataMap,
+  type KnownKind,
+  type SendData,
+  type StoredEvent,
+} from '../contracts/vocabulary.ts'
 import type { Rng } from './rng.ts'
 
 export type Behaviour =
@@ -52,7 +60,7 @@ export const quiet: Conduct = () => []
 
 /**
  * The echo archetype (the ruling's seed): a queued `send` addressed to self
- * is answered with a `reply` carrying the text plus a DETERMINISTIC
+ * is answered with a `send` to its writer, the text plus a DETERMINISTIC
  * ADDITION. The addition is the whole point: send "ping" through the
  * composed system and the loop is proven end to end by "ping" + addition
  * arriving in the orchestrator's mailbox — nothing needs to peek at
@@ -62,8 +70,9 @@ export function echo(addition: string): Conduct {
   return (event, self) => {
     if (event.type !== 'send') return []
     const data = event.data as Partial<SendData>
-    if (data?.agent !== self || typeof data.text !== 'string') return []
-    return [{ type: 'reply', stream: `agent-${self}`, data: { agent: self, text: `${data.text}${addition}` } }]
+    if (data?.agent !== self || typeof data.from !== 'string' || typeof data.text !== 'string') return []
+    const answer: SendData = { agent: data.from, from: self, text: `${data.text}${addition}`, queued: true }
+    return [{ type: 'send', stream: agentStream(self), data: answer }]
   }
 }
 

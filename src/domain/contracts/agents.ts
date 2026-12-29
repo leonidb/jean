@@ -13,8 +13,9 @@
  *
  * ── RESERVED NAMES (R6, ruled at D1's report) ──
  *
- * `infra` and `api` are the system's own author names on machine-written
- * events. An agent registered under either would collide with machine
+ * `infra`, `api` and `cli` are the system's own author names: for what the
+ * server writes by itself, and for a caller without a name over HTTP and on the
+ * command line. An agent registered under one of them would collide with machine
  * authorship — receiving machine mail unexcluded or silently receiving
  * none, depending on the author reading. Registration refuses them.
  *
@@ -99,7 +100,7 @@
 import type { AgentName, AgentRole, StoredEvent } from './vocabulary.ts'
 
 /** Names the system itself writes as authors; never agents. */
-export const RESERVED_NAMES = ['infra', 'api'] as const
+export const RESERVED_NAMES = ['infra', 'api', 'cli'] as const
 
 export type SessionClass = 'active' | 'quiet' | 'offline'
 

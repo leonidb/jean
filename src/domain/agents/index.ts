@@ -33,8 +33,8 @@
  *
  * ── RESERVED NAMES MATCH EXACTLY, AND THAT IS THE POINT ──
  *
- * `infra` and `api` are refused because resolution's `authorOf` compares
- * `from` against those two strings EXACTLY. The refusal is calibrated to that
+ * `infra`, `api` and `cli` are refused because resolution's `authorOf` compares
+ * an author against these names EXACTLY. The refusal is calibrated to that
  * comparison: an agent named `Infra` collides with nothing, so refusing it
  * would cost a legal name to prevent a collision that cannot happen. A
  * case-insensitive check here would be a guess about a different bug.

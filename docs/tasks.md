@@ -134,7 +134,7 @@ A task is event-sourced: every operation that changes or adds something appends 
 | Create | `create_task` | `task-subscribed` for the sensei, `task-created` | the sensei |
 | Assign, also to itself | `assign_task` with `owner` | `task-subscribed` for the new owner, unless it is subscribed already, and `task-handed` | the sensei |
 | Take the owner away, only in `todo` | `assign_task` with `owner: null` | `task-handed` | the sensei |
-| Hand back | `hand_back` with `note` | `task-handed`, with the note | the worker that owns the task |
+| Hand back | `hand_back` with `note` | `task-subscribed` for the sensei, unless it is subscribed already, and `task-handed` with the note | the worker that owns the task |
 | Change the status, or what a parked task waits for | `set_task_status` with `from` and `to` | `task-status` | the sensei |
 | Correct the title, the description or the playbook | `update_task` | `task-updated` | the sensei |
 | Comment | `comment` | `task-comment` | any agent |

@@ -29,8 +29,8 @@
  *   trigger-fired targeting X                 → X (agent triggers; headless
  *                                               runs spawn, nothing to mail)
  *   agent-probe (idle-liveness ping)          → the pinged worker
- *   greet (a self-directed seat connected     → data.agent — THE GREET IS
- *     to a quiet dojo; task 133)                ORDINARY MAIL. It is not a
+ *   greet (queued only; a self-directed seat  → data.agent — THE GREET IS
+ *     connected to a quiet dojo; task 133)      ORDINARY MAIL. It is not a
  *                                               second push path: it enters
  *                                               its recipient's mailbox and
  *                                               is announced, repeated and
@@ -111,7 +111,8 @@
  * THE ADMISSION FLAG (surfaced at A6's composition round, task 102): seven
  * kinds — `send`, `task-reminder`, `agent-probe`, `worker-status`, (since task
  * 119) `wiki-consolidated`, (since task 139) `register`, and (since format 2)
- * `task-subscribed` — became MAIL mid-history; their shapes carry
+ * `task-subscribed` — became MAIL mid-history, and `greet` has the flag since it
+ * exists; their shapes carry
  * `queued?: true`, the vocabulary's admission flag ("the write site
  * decides, the fold applies"). WITHOUT the flag they resolve to NOBODY:
  * a bookkeeping-era record, a send handed over synchronously
@@ -160,8 +161,10 @@ export type ResolutionContext = {
  *  permanent and older/newer writers must not break the fold. */
 export type ResolveRecipients = (event: StoredEvent, ctx: ResolutionContext) => readonly AgentName[]
 
-/** The author of an event — the agent that produced it, when one did.
- *  Machine-produced events (infra's own emissions) have no author. */
+/** The author of an event — the agent that produced it, when one did. Not whom
+ *  it is about or for: `agent` is the speaker of a comment and a memory, and of
+ *  nothing else. Machine-produced events (infra's own emissions) have no author,
+ *  and neither has one by a reserved name (`agents.ts`). */
 export type AuthorOf = (event: StoredEvent) => AgentName | undefined
 
 /** The module's public surface. One implementation object, typed by this

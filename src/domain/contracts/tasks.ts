@@ -1,5 +1,5 @@
 /**
- * The tasks contract — states, gates, parking, owner, subscribers, staleness
+ * The tasks contract — states, gates, parking, owner, subscribers
  * (design §3/§4; canon Task flow 7–10 as requirement input).
  *
  * ── THE STATES (ruled 2026-12-27) ──
@@ -10,8 +10,8 @@
  *
  *   an open task     → any other status
  *   a closed task    → `todo` or `in-progress`: it can only be opened again
- *   the same status  → refused, except `waiting → waiting`, which changes the
- *                      park
+ *   the same status  → refused (`same-status`), a closed one too, except
+ *                      `waiting → waiting`, which changes the park
  *
  * Two of them need something: `in-progress` an owner (`owner-required`), and
  * `waiting` whom it waits for (`waiting-for-required`). Nothing else is checked,
@@ -140,7 +140,9 @@
  * event it is needed for:
  *
  *   creating        task-subscribed, task-created
- *   a new owner     task-subscribed, task-handed
+ *   a new owner     task-subscribed, task-handed. Handing back too: the
+ *                   orchestrator isn't subscribed to a task that is older than
+ *                   its time in the seat
  *
  * A crash in between leaves somebody subscribed too much and nothing else
  * done, and repeating the command puts it right. The other order could leave an
@@ -166,18 +168,13 @@
  * owner while it is put in progress. Nothing else takes the lock, comments and
  * messages included. The shell's own tests hold it.
  *
- * ── STALENESS (surfacing only) ──
- *
- * An `in-progress` task with no stream activity for the configured bound is
- * flagged stale. SURFACING ONLY, never auto-demotion: statuses are
- * orchestrator-owned and single-writer; infra informs, it does not obligate.
- *
  * ── DATA COMPATIBILITY ──
  *
  * The fold takes every `task-status` as it is, also a move that no decision
  * would allow. `assigned`, a status until 2026-12-27, is `todo`. Format 1's
  * `task-blocked`, `task-reverted`, and its `task-updated` that names an agent
  * never reach it: they are translated as the log is read (`events.ts`).
+ * A `playbook` of `null` in a `task-created` is no playbook.
  * A duplicate `task-created` for an existing id is ignored — FIRST WINS
  * (ruled, task 083): the old fold appended a second board entry under the
  * same id, an accident left behind; logs are permanent and a replay must
@@ -196,8 +193,8 @@
  *
  * What the types cannot enforce, and what does: what may follow what, the
  * gates' precedence, clear-or-replace, the order of the events, a subscription
- * before its task, the moment of an event, the previous owners, and staleness
- * arithmetic are held by `tasks.conformance.test.ts`.
+ * before its task, the moment of an event, the previous owners, the supervision
+ * load and format 1's two rules are held by `tasks.conformance.test.ts`.
  */
 
 import type {
@@ -230,7 +227,6 @@ export type Task = {
    *  they worked on it: it may never have been in progress with them. */
   previousOwners: readonly AgentName[]
   createdAt: Time
-  updatedAt: Time
   waitingFor?: WaitingFor
   waitingNote?: string
   waitingUntil?: Time
@@ -284,14 +280,13 @@ export type StatusRefusal =
   | WorkerForbidden
   /** `from` isn't the task's status. */
   | ({ kind: 'not-in-that-status'; from: TaskStatus } & Standing)
-  /** From a closed status to anything but `todo` and `in-progress`. */
+  /** From a closed status to another one than `todo` and `in-progress`. */
   | { kind: 'only-reopen'; from: TaskStatus; to: TaskStatus }
   /** The status it is in already, unless that is `waiting`. */
   | { kind: 'same-status'; status: TaskStatus }
   | { kind: 'waiting-for-required' }
   /** `in-progress` for a task that is nobody's: assign it first. */
   | { kind: 'owner-required' }
-  | { kind: 'unreadable-time'; waitingUntil: string }
 
 export type StatusCommand = {
   taskId: number
@@ -304,6 +299,7 @@ export type StatusCommand = {
   actorRole?: AgentRole
   waitingFor?: WaitingFor
   waitingNote?: string
+  /** Checked and in UTC already: the command does both (`commands.ts`). */
   waitingUntil?: Time
 }
 
@@ -337,8 +333,9 @@ export type HandBackCommand = {
   actorRole?: AgentRole
 }
 
-/** One `task-handed` to the orchestrator, with the note. The status doesn't
- *  change, and the worker stays subscribed. */
+/** `task-subscribed`, unless the orchestrator is subscribed, then one
+ *  `task-handed` to it, with the note. The status doesn't change, and the worker
+ *  stays subscribed. */
 export type HandBackDecision =
   | { ok: true; events: readonly TaskEvent[] }
   | {
@@ -367,7 +364,8 @@ export type AssignCommand = {
 export type NotAnAgent = { kind: 'not-an-agent'; name: string }
 
 /** `task-subscribed`, unless the new owner is subscribed or there is none, then
- *  `task-handed`. No events when it is the owner already. */
+ *  `task-handed`. No events when it is the owner already, or when a task that has
+ *  no owner is to have none. */
 export type AssignDecision =
   | { ok: true; events: readonly TaskEvent[] }
   | {
@@ -442,22 +440,19 @@ export type TasksContract = {
     orchestratorAt?: AgentName,
   ) => TasksState
 
-  // The four subscription members are OPTIONAL exactly one round — the
-  // member-level red-by-absence: the conformance suite asserts their
-  // presence (red against the pre-subscriber implementation, naming the
-  // D-side), and the subscriber D-task makes them required.
   /** The task's subscriber set — THE definition of "involved" the shell
    *  injects into resolution's context. Empty for unknown tasks.
    *  Indirectly-visible state: nothing else returns it. */
-  subscribersOf?: (state: TasksState, taskId: number) => readonly AgentName[]
+  subscribersOf: (state: TasksState, taskId: number) => readonly AgentName[]
 
-  decideSubscribe?: (
+  /** Its event is `queued`: it was asked for, and the agent is told. */
+  decideSubscribe: (
     state: TasksState,
     cmd: { taskId: number; agent: AgentName; actor: string; actorRole?: AgentRole },
     isRosterMember: (name: AgentName) => boolean,
   ) => SubscribeDecision
 
-  decideUnsubscribe?: (
+  decideUnsubscribe: (
     state: TasksState,
     cmd: { taskId: number; agent: AgentName; actor: string; actorRole?: AgentRole },
   ) => UnsubscribeDecision
@@ -503,7 +498,10 @@ export type TasksContract = {
    *     in `todo`. Suppresses the idle-empty ping only; never starts a
    *     clock.
    *   - `newestStallingClaim` — the disconnected view's floor: the newest
-   *     READABLE claim among the tasks in progress, absent when none is.
+   *     READABLE claim among the tasks in progress, absent when none is. A claim
+   *     begins when the task is in progress with this agent, so with the later of
+   *     the two: it was put in progress, or handed to the agent. Nothing else
+   *     moves it, or a comment would put off the report.
    *     The composer's floor hierarchy is `lastActivity` (observed — the
    *     strongest evidence) else `newestStallingClaim` else skip the row: a
    *     holder with work in progress but no honest floor from either source
@@ -536,8 +534,8 @@ export type TasksContract = {
     actorRole?: AgentRole,
   ) => CreateDecision
   /** Every check on a status change, in this order: the task, the role, `from`,
-   *  what may follow it, whom it waits for or the owner, the time. One in the past
-   *  is accepted, and reported at the next tick. */
+   *  what may follow it, whom it waits for or the owner. A time in the past is
+   *  accepted, and reported at the next tick. */
   decideStatus: (state: TasksState, cmd: StatusCommand) => StatusDecision
   /** The way down, and taking the owner away. */
   decideAssign: (state: TasksState, cmd: AssignCommand, roles: Roles) => AssignDecision
@@ -545,18 +543,4 @@ export type TasksContract = {
   decideUpdate: (state: TasksState, cmd: UpdateCommand, playbookExists: (id: string) => boolean) => UpdateDecision
   /** The way up. */
   decideHandBack: (state: TasksState, cmd: HandBackCommand, roles: Roles) => HandBackDecision
-
-  /** Ids of in-progress tasks quiet past the bound. `lastEventAt` is the
-   *  caller's per-task activity fact (from its stream), epoch ms; absent
-   *  entries fall back to the task's updatedAt. Surfacing only. */
-  staleTasks: (
-    state: TasksState,
-    now: number,
-    staleAfterMs: number,
-    lastEventAt: (taskId: number) => number | undefined,
-  ) => readonly number[]
-
-  /** In-progress count for one agent — the availability half the agents
-   *  surface reports as `openTasks`. */
-  openTaskCount: (state: TasksState, agent: AgentName) => number
 }

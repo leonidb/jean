@@ -32,9 +32,9 @@ function foldLog(build: (log: ReturnType<typeof createLog>) => void) {
 }
 
 describe('reserved names (R6)', () => {
-  test('infra and api are reserved; registration refuses them for EVERY role', () => {
+  test('infra, api and cli are reserved; registration refuses them for EVERY role', () => {
     let refused = 0
-    for (const name of ['infra', 'api']) {
+    for (const name of ['infra', 'api', 'cli']) {
       expect(agents.isReservedName(name)).toBe(true)
       for (const role of ['worker', 'sensei', 'user', 'peer', 'librarian'] as const) {
         const verdict = agents.decideRegistration({
@@ -46,7 +46,7 @@ describe('reserved names (R6)', () => {
         refused++
       }
     }
-    counted('reserved refusals', refused, 10)
+    counted('reserved refusals', refused, 15)
     expect(agents.isReservedName('worker-a')).toBe(false)
   })
 })

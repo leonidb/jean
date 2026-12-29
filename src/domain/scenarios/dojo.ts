@@ -484,34 +484,3 @@ export function createDojo(specs: readonly CastSpec[], opts: DojoOptions) {
 }
 
 export type Dojo = ReturnType<typeof createDojo>
-
-/**
- * The R12 measurement path: replay a REAL log through the composed folds —
- * agents, tasks, mailbox — with the context evolving per composition law 1.
- * Returns the wall-clock cost and the resulting sizes; correctness of the
- * result is G1's shakedown question, cost is this one's (tracker R12).
- */
-export function replayComposed(events: readonly StoredEvent[]) {
-  let agentsState = agents.initial()
-  let tasksState = tasks.initial()
-  let mailboxState = mailbox.initial()
-  const isRoster = (n: AgentName) => agents.isDojoAgent(agentsState, n)
-  const recipientsOf: RecipientsOf = (e) =>
-    resolution.resolve(e, {
-      orchestrator: agents.orchestratorOf(agentsState),
-      subscribersOf: (id) => tasks.subscribersOf?.(tasksState, id) ?? [],
-    })
-  const startedAt = performance.now()
-  for (const event of events) {
-    agentsState = agents.fold(agentsState, event)
-    tasksState = tasks.fold(tasksState, event, isRoster, agents.orchestratorOf(agentsState))
-    mailboxState = mailbox.fold(mailboxState, event, recipientsOf)
-  }
-  const durationMs = performance.now() - startedAt
-  return {
-    durationMs,
-    events: events.length,
-    tasks: tasks.all(tasksState).length,
-    pendingPairs: mailbox.pendingPairs(mailboxState).length,
-  }
-}

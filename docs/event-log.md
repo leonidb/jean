@@ -37,7 +37,7 @@ How older events are read:
 | `agent-down` | `worker-status` |
 | a task that was `assigned` | a task in `todo` |
 | `task-created` whose queue names an agent | the same, and that agent is the owner. It and a new agent still subscribe by themselves, as they did then |
-| a reminder, a check or a report | the same. Nothing reads the sentence it held, so one that is still unread says only what kind it is |
+| a reminder, a check or a report | the same. Nothing reads the sentence it held |
 | a task's number as text, in any event | the number, and the stream `task-012` as `task-12` |
 | a time in another form | the same moment in UTC. One without an offset is in this machine's time zone, as it was read then. Text that is no time is left out |
 
@@ -73,15 +73,13 @@ An operation that takes two events writes them one after the other, in an order 
 
 Events in the log are never changed. They are translated as the log is read, in one place in front of everything else, so everything that reads the log through Jean, `/history` too, shows the current names. The one exception is the old status `assigned`: a task's history shows it as it was written, while the board shows `todo`. Only the file itself holds all the older names and forms: a script that reads the file has to know both.
 
-The translation turns each older event into one current event and fills in only what that event says. The event keeps its number, so a rule that changed with the format can still tell which one applies. The board, who gets which event, and what is still unread are the same before and after, with two exceptions. A task that was in an agent's queue and not yet started now shows that agent as its owner. And a comment that named task 012 as "12" used to reach nobody: it is now on the task, and unread.
-
-Two things an agent can notice. If it read an event before an update and acknowledges it afterwards, the code may no longer fit: the event stays pending, and reading it again gives the new code. And after the update to format 2, the sensei gets a message for each waiting task whose time has already passed, all at once.
+The translation turns each older event into one current event and fills in only what that event says. The event keeps its number, so a rule that changed with the format can still tell which one applies.
 
 ## A log from a newer Jean
 
 If the log holds a higher number than the installed Jean knows, the server doesn't start, and says that the log was written by a newer Jean and that updating Jean is the way out. It would otherwise misread the board and go on writing by it. That also covers a dojo imported from a machine with a newer Jean. What only reads the log shows what it can and says the same.
 
-So once a newer Jean has written events in a new format, there is no way back to an older one. Versions from before format 2 don't check the number: they start, miss whatever has happened since to tasks 1 to 99, show the wrong agent for others that have changed hands, and don't deliver those changes.
+So once a newer Jean has written events in a new format, there is no way back to an older one.
 
 ## Changing the format
 
