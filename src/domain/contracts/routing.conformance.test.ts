@@ -61,7 +61,7 @@ describe('mailbox or handed over', () => {
     expect(route('user', true)).toBe('adapter')
   })
 
-  test('mail for a mailbox is marked as such, and nobody is warned', () => {
+  test('mail for a mailbox is marked as such', () => {
     const decision = routing.decideSend(toBuilder, known)
     expect(decision).toEqual({
       route: 'queue',
@@ -70,13 +70,11 @@ describe('mailbox or handed over', () => {
     })
   })
 
-  test("what is handed over says whether it arrived, and the sender hears if it didn't", () => {
+  test('what is handed over says whether it arrived', () => {
     const decision = routing.decideSend(toBuilder, unknown)
     if (decision.route !== 'adapter') throw new Error('an unknown name has no mailbox')
     expect(decision.data(false)).toEqual({ agent: BUILDER, from: SENSEI, text: 'Go on.', delivered: false })
     expect(decision.data(true)).toMatchObject({ delivered: true })
-    expect(decision.undeliveredNotice(false)).toBeTruthy()
-    expect(decision.undeliveredNotice(true)).toBeUndefined()
   })
 })
 

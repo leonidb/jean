@@ -328,6 +328,11 @@ const SAYS: { [K in KnownKind]: Said<K>[] } = {
       text: `builder made no call to Jean for 1 minute. Task 12, ${T}, was in progress with builder. Its session was connected.`,
     },
     {
+      data: { ...quiet, quietMinutes: 510, status: 'up-but-stuck', taskIds: [12] },
+      elsewhere: true,
+      text: `builder made no call to Jean for 8 hours. Task 12, ${T}, was in progress with builder. Its session was connected.`,
+    },
+    {
       data: { ...quiet, status: 'down', taskIds: [12, 15] },
       elsewhere: true,
       text: `builder made no call to Jean for 35 minutes. Tasks 12 ${T} and 15 ${DARK} were in progress with builder. Its session wasn't connected.`,
@@ -511,4 +516,13 @@ describe('the inbox line', () => {
     expect(line(1, 1)).toBe(`[inbox] 1 message pending, from the human. ${it}`)
     expect(line(1, 0)).toBe(`[inbox] 1 message pending. ${it}`)
   })
+})
+
+test('an announcement has the number, and whether the human is among the senders', () => {
+  const words = (pendingCount: number, hasBlocking: boolean) => messages.announcementFor({ pendingCount, hasBlocking })
+  const read = 'Read with the inbox tool; acking is what clears'
+  expect(words(3, true)).toBe(`3 messages pending, at least one from the human. ${read} them.`)
+  expect(words(3, false)).toBe(`3 messages pending. ${read} them.`)
+  expect(words(1, true)).toBe(`1 message pending, from the human. ${read} it.`)
+  expect(words(1, false)).toBe(`1 message pending. ${read} it.`)
 })

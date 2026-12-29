@@ -49,10 +49,10 @@
  *
  * ── HONESTY RULES, extracted ──
  *
- * A failed adapter delivery must not look like a successful send — the
- * decision's adapter half says whether to notify the sender, and the queue
- * half NEVER notifies (an offline dojo agent's mail queues; that is the
- * mailbox model working, not a failure). Peer senders are enriched from the
+ * A failed adapter delivery must not look like a successful send: it is recorded
+ * with `delivered: false`, and the sender's answer says so (`commands.ts`). An
+ * offline dojo agent's mail queues; that is the mailbox model working, not a
+ * failure. Peer senders are enriched from the
  * receiver's OWN record (`peerDescription` frozen locally — a peer cannot
  * rewrite its description per message). The admission flag (`queued: true`)
  * is written by this decision and only this decision — the write site
@@ -62,8 +62,7 @@
  * tasks, and here it would be somebody else's.
  *
  * What the types cannot enforce, and what does: the queue-vs-adapter line,
- * the never-notify-on-queue rule, the enrichment source and the stream are held
- * by `routing.conformance.test.ts`.
+ * the enrichment source and the stream are held by `routing.conformance.test.ts`.
  */
 
 import type { AgentName, AgentRole, SendData, Time } from './vocabulary.ts'
@@ -110,9 +109,6 @@ export type RouteDecision =
       /** Build the record AFTER the transport attempt — `delivered` is only
        *  knowable then. */
       data: (delivered: boolean) => SendData
-      /** The sender-notice rule: a message when the attempt failed,
-       *  undefined when it landed. */
-      undeliveredNotice: (delivered: boolean) => string | undefined
     }
 
 /** `export const routing: RoutingContract` — src/domain/routing/ (D6). */

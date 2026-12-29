@@ -1,486 +1,358 @@
 /**
- * The composed dojo — every domain module wired together in-process, the way
- * the E1 adapter will wire them behind a socket (task 102; ruled:
- * end-to-end tests must be written against the core).
+ * A dojo without a server: the composed core, a log in memory and a clock of its own.
+ * A scenario is a short script over it, and everything that happens in it is recorded:
+ * each call with its answer, the events, how the task stands, and every message.
  *
- * This file is the SHELL the scenarios run: it owns the log, composes every
- * injected fact from the module that owns it (R10 — seat from
- * `agents.orchestratorOf`, roles from `agents.roleOf`, roster from
- * `agents.isDojoAgent`, involvement from `tasks.subscribersOf`, membership
- * from `mailbox.mailboxOf`; no local heuristics anywhere), performs notifier
- * and supervisor effects, and plays each cast member's session per its
- * declared reliability and conduct. Scenarios stay declarative: a cast, some
- * writes, ticks, assertions.
+ *   RECORD_SCENARIOS=/some/folder bun test src/domain/scenarios
  *
- * ── THE COMPOSITION LAWS (E1 inherits these — tracker R14) ──
- *
- * 1. FOLD ORDER within one event: agents → tasks → mailbox → notifier.
- *    Resolution's context reads the POST-fold states of the same event: a
- *    `task-created` addresses the subscribers its own derivation creates, so
- *    folding tasks first is what makes the task row deliver at all. An
- *    adapter that resolves before folding under-delivers every creation.
- * 2. AUTO-SUBSCRIPTIONS are appended AFTER their trigger event
- *    (`tasks.autoSubscriptionsFor`), each ingested through the same path —
- *    set semantics make them idempotent with the fold's own derivation.
- * 3. STATE ADVANCES ONLY THROUGH THE LOG. An ack DECIDES via `applyAck`, but
- *    the decision's `next` is discarded: the shell appends the RECORD and
- *    the fold applies it — one source of truth, and the replay path (the
- *    semantics a restart depends on) is exercised on every single ack.
- * 4. ACTIVITY is the agent's own act: speech and task transitions via
- *    `resolution.authorOf`, clearings via the ack record's `caller` — and
- *    NOT the register handshake (RULED at task 103, resolving this law's
- *    contradiction with the agents contract and R8: the harness first read
- *    session arrival as activity, which suppressed the announcement at
- *    exactly the reconnect moment the ladder exists for and granted a
- *    returning-but-still-stuck agent an unearned quiet-clock). A returning
- *    agent's waiting mail announces at the FIRST tick after reconnect, and
- *    recovery is EARNED by its first real act, never by the handshake.
- *    Machine writes carry no actor. AND THE HANDSHAKE INHERITS NOTHING
- *    (ruled, task 140): a register drops the seat's recorded act, so a
- *    session that restarts inside the quiet interval is announced at once
- *    rather than on its predecessor's clock — the harness mirrors the
- *    shell's `dropActivity` for the same reason it mints the greet.
- *
- * The seeded rng, injected clock and monotonic log make every run replayable
- * from its seed (spec §5).
+ * writes the recordings there, one JSON file for each scenario.
  */
 
+import { expect, test } from 'bun:test'
 import { agents } from '../agents/index.ts'
-import type { RecipientsOf, ViewFacts } from '../contracts/mailbox.ts'
-import type { NotifierConfig } from '../contracts/notifier.ts'
-import type { SupervisorConfig, SupervisorEffect } from '../contracts/supervisor.ts'
-import type { AckData } from '../contracts/vocabulary.ts'
+import type { InboxAnswer, ToolName, Tools } from '../contracts/commands.ts'
+import type { Announcement, Answer, CoreConfig, Done, NewEvent, Outside } from '../contracts/core.ts'
+import type { SearchDoc } from '../contracts/knowledge.ts'
+import type { Message } from '../contracts/messages.ts'
+import type { SendCommand } from '../contracts/routing.ts'
+import type { Task } from '../contracts/tasks.ts'
 import {
+  type AckData,
   type AgentName,
   type AgentRole,
-  agentStream,
-  type KindDataMap,
   type KnownKind,
   type StoredEvent,
-  taskStream,
+  type Time,
+  taskIdFromStream,
 } from '../contracts/vocabulary.ts'
-import {
-  type CastSpec,
-  createCast,
-  createClock,
-  createLog,
-  createRng,
-  type PendingPair,
-  type ReplayResult,
-  replayCheck,
-} from '../fixture/index.ts'
+import { core } from '../core/index.ts'
+import { createClock, createLog, type ReplayResult, replayCheck } from '../fixture/index.ts'
 import { mailbox } from '../mailbox/index.ts'
-import { notifier } from '../notifier/index.ts'
 import { resolution } from '../resolution/index.ts'
-import { supervisor } from '../supervisor/index.ts'
 import { tasks } from '../tasks/index.ts'
 
-/** The speech kinds — the mailbox composition's `senderOf` restriction
- *  (contract: a lifecycle change by a human is an act, not speech). */
-const SPEECH = new Set(['reply', 'send', 'task-comment', 'memory'])
+export const MINUTE = 60_000
+export const HOUR = 60 * MINUTE
+export const DAY = 24 * HOUR
+/** What a call takes, and what the human needs to write. */
+const CALL = 5000
 
-export type DojoOptions = {
-  seed?: number
-  startMs?: number
-  gridMs?: number
-  notifier: NotifierConfig
-  supervisor: SupervisorConfig
+/** What Jean has if nobody changes it. */
+const CONFIG: CoreConfig = {
+  notifier: { nudgeIntervalMs: MINUTE, backoffMs: [2 * MINUTE, 5 * MINUTE, 10 * MINUTE] },
+  supervisor: {
+    dailyReminderMs: DAY,
+    stuckAfterMs: 30 * MINUTE,
+    probeTimeoutMs: 5 * MINUTE,
+    senseiReminderMs: 10 * MINUTE,
+    idlePingAfterMs: DAY,
+  },
 }
 
-export type Announcement = {
-  at: number
-  to: AgentName
-  ids: readonly number[]
-  accepted: boolean
-  hasBlocking: boolean
-  pendingCount: number
+/** One thing that happened, and all that came of it. */
+export type Step = {
+  time: Time
+  /** "builder calls hand_back", "the human writes through chat", "time passes" */
+  what: string
+  /** Into Jean. */
+  call?: { agent?: AgentName; tool: ToolName; fields: unknown }
+  /** Out of Jean, to the caller. */
+  answer?: Answer & { inboxLine?: string }
+  /** Which messages of the answer couldn't be told in full. */
+  untold?: Done['untold']
+  /** Out of Jean, to a chat or another dojo. */
+  handedOver?: SendCommand
+  events: StoredEvent[]
+  /** What each event says to everyone it reaches, as they read it later. */
+  messages: { to: AgentName; message: Message }[]
+  /** Out of Jean, into a session. */
+  announcements: { to: AgentName; text: string }[]
+  /** The tasks that the events are about, as they stand after the step. */
+  tasks: Task[]
 }
-export type PerformedEffect = { at: number; effect: SupervisorEffect }
 
-export function createDojo(specs: readonly CastSpec[], opts: DojoOptions) {
-  const clock = createClock(opts.startMs)
+type Fields<N extends ToolName> = N extends 'ack' | 'inbox' ? Tools[N] : Tools[N] | Record<string, unknown>
+type Tool = Exclude<ToolName, 'infra'>
+
+export function createDojo(start: Time = '2026-03-02T08:00:00.000Z') {
+  const clock = createClock(Date.parse(start))
   const log = createLog(clock)
-  const rng = createRng(opts.seed ?? 42)
-  const cast = createCast(specs)
-  const byName = new Map(cast.map((a) => [a.name, a]))
-  const gridMs = opts.gridMs ?? 60_000
+  let state = core.initial(CONFIG, clock.now())
+  let steps: Step[] = []
+  let step: Step | undefined
+  const announced: (Announcement & { at: number; accepted: boolean })[] = []
+  const wakes = new Map<AgentName, () => void>()
+  const deaf = new Map<AgentName, () => boolean>()
+  let wiki: SearchDoc[] | undefined = []
+  const ahead: StoredEvent[] = []
+  let consolidatedThrough = 0
 
-  let agentsState = agents.initial()
-  let tasksState = tasks.initial()
-  let mailboxState = mailbox.initial()
-  let notifierState = notifier.initial()
-  let supervisorState = supervisor.initial()
+  const parts = () => core.partsOf(state)
+  const connected = new Set<AgentName>()
 
-  const connected = new Map<AgentName, boolean>()
-  const connectedAt = new Map<AgentName, number>()
-  const lastActivity = new Map<AgentName, number>()
+  /** A step within another one is what came of it, such as a call after an
+   *  announcement, but is recorded by itself. */
+  function during<T>(what: string, go: (step: Step) => T): T {
+    const outer = step
+    const own: Step = {
+      time: new Date(clock.now()).toISOString(),
+      what,
+      events: [],
+      messages: [],
+      announcements: [],
+      tasks: [],
+    }
+    const place = steps.push(own) - 1
+    step = own
+    try {
+      return go(own)
+    } finally {
+      const ids = new Set(own.events.map(({ stream }) => taskIdFromStream(stream)))
+      own.tasks = tasks.all(parts().tasks).filter(({ id }) => ids.has(id))
+      if (what === 'time passes' && own.events.length + own.announcements.length === 0) steps.splice(place, 1)
+      step = outer
+    }
+  }
 
-  const announcements: Announcement[] = []
-  const supervision: PerformedEffect[] = []
-
-  const isRoster = (n: AgentName) => agents.isDojoAgent(agentsState, n)
-  const seat = () => agents.orchestratorOf(agentsState)
-  const viewFacts = (): ViewFacts => ({
-    roleOf: (n) => agents.roleOf(agentsState, n),
-    senderOf: (e) => (SPEECH.has(e.type) ? resolution.authorOf(e) : undefined),
+  const outside = (): Outside => ({
+    now: clock.now(),
+    isFile: (path) => path.startsWith('/tmp/'),
+    takesFiles: () => false,
+    log: [...log.events(), ...ahead],
+    ...(wiki && { wiki }),
+    consolidatedThrough,
   })
-  const recipientsOf: RecipientsOf = (e) =>
-    resolution.resolve(e, {
-      orchestrator: seat(),
-      subscribersOf: (id) => tasks.subscribersOf?.(tasksState, id) ?? [],
+
+  /** Reading changes nothing, so the recording can look into every mailbox. */
+  function mail(agent: AgentName, ids?: readonly number[]): readonly Message[] {
+    const given = { view: 'full', ...(ids && { ids }) }
+    const done = core.run(state, { tool: 'inbox', given, caller: agent }, outside())
+    if ('handOver' in done || !done.answer.ok) throw new Error(`${agent} can't read its mail`)
+    return (done.answer.data as Extract<InboxAnswer, { messages: unknown }>).messages
+  }
+
+  function fold(event: StoredEvent): void {
+    state = core.fold(state, event)
+    step?.events.push(event)
+    for (const { recipient, eventId } of mailbox.pendingPairs(parts().mailbox)) {
+      if (eventId !== event.id) continue
+      for (const message of mail(recipient, [eventId])) step?.messages.push({ to: recipient, message })
+    }
+  }
+  function append(events: readonly NewEvent[]): void {
+    for (const { type, stream, data } of events) fold(log.append(type, stream, data))
+  }
+
+  function announce(): void {
+    const { next, announcements } = core.announce(state, clock.now())
+    state = next
+    const heard = announcements.filter((announcement) => {
+      const accepted = deaf.get(announcement.to)?.() !== true
+      state = core.announced(state, announcement, accepted)
+      announced.push({ ...announcement, at: clock.now(), accepted })
+      if (accepted) step?.announcements.push({ to: announcement.to, text: announcement.text })
+      return accepted
     })
-
-  /** Whose own act this event is — composition law 4. `register` is
-   *  deliberately NOT an act (ruled, task 103): the handshake is the
-   *  transport arriving, and treating it as activity silenced the
-   *  reconnect announcement. */
-  function actorOf(event: StoredEvent): AgentName | undefined {
-    if (event.type === 'ack') {
-      const caller = (event.data as AckData | undefined)?.caller
-      return typeof caller === 'string' ? caller : undefined
-    }
-    return resolution.authorOf(event)
+    for (const { to } of heard) wakes.get(to)?.()
   }
 
-  function ingest(event: StoredEvent): void {
-    agentsState = agents.fold(agentsState, event)
-    tasksState = tasks.fold(tasksState, event, isRoster, seat())
-    mailboxState = mailbox.fold(mailboxState, event, recipientsOf)
-    const actor = actorOf(event)
-    if (actor !== undefined) lastActivity.set(actor, clock.now())
-    notifierState = notifier.observeEvent(notifierState, event, actor)
-    for (const sub of tasks.autoSubscriptionsFor?.(event, isRoster, seat()) ?? []) {
-      ingest(log.append('task-subscribed', taskStream(sub.taskId), sub.data))
-    }
+  /** A chat takes what is for it if it is connected. */
+  function handOver<T>(sent: T | { handOver: SendCommand; tried: (delivered: boolean) => T }): T {
+    if (typeof sent !== 'object' || sent === null || !('handOver' in sent)) return sent as T
+    if (connected.has(sent.handOver.to) && step) step.handedOver = sent.handOver
+    return sent.tried(connected.has(sent.handOver.to))
   }
 
-  function append<K extends KnownKind>(kind: K, stream: string, data: KindDataMap[K]): StoredEvent {
-    const event = log.append(kind, stream, data)
-    ingest(event)
-    return event
-  }
-
-  /** One session processing pass: fetch, act per reliability, speak per
-   *  conduct, then ack what was acted on — through the decision, with the
-   *  record appended and folded (composition law 3). */
-  function wake(name: AgentName): void {
-    const agent = byName.get(name)
-    if (!agent) return
-    const fetched = mailbox.fetchFor(mailboxState, name)
-    if (fetched.length === 0) return
-    const acted = agent.actsOn(
-      fetched.map((f) => f.event),
-      rng,
-    )
-    if (acted.length === 0) return
-    const actedIds = new Set(acted.map((e) => e.id))
-    for (const e of acted) {
-      for (const u of agent.speak(e, rng)) append(u.type, u.stream, u.data)
-    }
-    const pairs = fetched.filter((f) => actedIds.has(f.event.id)).map((f) => ({ id: f.event.id, code: f.code }))
-    const decision = mailbox.applyAck(mailboxState, name, pairs, () => 'wake')
-    append('ack', 'system', decision.record)
-  }
-
-  /** One grid step: advance the clock, run the notifier over composed facts,
-   *  perform its effects through the cast, then the supervisor, appending
-   *  its effects as the events the census declares for them. */
-  function tick(): void {
-    clock.advance(gridMs)
-    const now = clock.now()
-
-    const notifierView = {
-      now,
-      agents: cast.map((a) => ({
-        name: a.name,
-        pendingIds: mailbox.mailboxOf(mailboxState, a.name).map((e) => e.id),
-        hasBlocking: mailbox.countsFor(mailboxState, a.name, viewFacts()).blocking > 0,
-        lastActivityAt: lastActivity.get(a.name),
-      })),
-    }
-    const decided = notifier.decide(notifierState, notifierView, opts.notifier)
-    notifierState = decided.next
-    for (const effect of decided.effects) {
-      const agent = byName.get(effect.to)
-      const live = connected.get(effect.to) ?? false
-      // The wake either reaches the session or it does not (spec §5's
-      // failing role "drops wakes at a configured rate"): silent and
-      // disconnected sessions refuse; unresponsive HEARS and then ignores —
-      // the distinction the loud-direction bounds need, because a refused
-      // wake retries at the next eligible tick while a discharged one
-      // follows the ladder.
-      const accepted =
-        live &&
-        agent !== undefined &&
-        (agent.behaviour.kind === 'reliable' ||
-          agent.behaviour.kind === 'unresponsive' ||
-          (agent.behaviour.kind === 'failing' && !rng.chance(agent.behaviour.rate)))
-      announcements.push({
-        at: now,
-        to: effect.to,
-        ids: effect.ids,
-        accepted,
-        hasBlocking: effect.hasBlocking,
-        pendingCount: effect.pendingCount,
-      })
-      notifierState = notifier.applyOutcome(notifierState, {
-        kind: 'announced',
-        agent: effect.to,
-        ids: effect.ids,
-        accepted,
-      })
-      if (accepted) wake(effect.to)
-    }
-
-    const supervisorView = {
-      now,
-      orchestrator: seat(),
-      tasks: tasks.all(tasksState).map((t) => ({
-        id: t.id,
-        status: t.status,
-        blockedOn: t.blockedOn,
-        // The composer's honest floor (R10; R13: never NaN — every timestamp
-        // in this harness comes from the injected clock).
-        blockedSinceMs: Date.parse(t.blockedSince ?? t.updatedAt),
-        resumeAtMs: t.resumeAt !== undefined ? Date.parse(t.resumeAt) : undefined,
-      })),
-      // THE ACTIVITY FLOORS (ruled at task 107 — the supervisor contract's
-      // composition): an agent with no act ever gets the honest floor — a
-      // live session measures from CONNECTION, a disconnected agent enters
-      // the view only if it holds work (measuring from the task's claim),
-      // and neither-connected-nor-holding is not supervised at all. The
-      // NOTIFIER view above keeps the honest blank deliberately.
-      agents: cast.flatMap((a) => {
-        const live = connected.get(a.name) ?? false
-        // THE PINNED PREDICATE (ruled, task 115), read from the tasks module.
-        // This harness's first composition borrowed a query written for
-        // messaging, whose notion of engagement counted `waiting` — the same
-        // seam bug the adapter shipped, and scenario 5 SAW the parked
-        // holder's probe noise and tolerated it. Two composers re-deriving
-        // one rule is what made that possible; neither derives it now.
-        const load = tasks.supervisionLoadOf(tasksState, a.name)
-        // MEMBERSHIP, THEN THE HONEST-EVIDENCE HIERARCHY — identical to the
-        // adapter's, deliberately: holding stalling work is what puts a
-        // disconnected agent in the view, and its floor is the observed act
-        // if there is one, else the newest READABLE claim, else nothing —
-        // and nothing means not in the view. R13's guard rides the same
-        // check: never NaN.
-        const claimed = load.newestStallingClaim === undefined ? Number.NaN : Date.parse(load.newestStallingClaim)
-        const observed = lastActivity.get(a.name)
-        const floor = live
-          ? connectedAt.get(a.name)
-          : !load.holdsStalling
-            ? undefined
-            : (observed ?? (Number.isFinite(claimed) ? claimed : undefined))
-        if (!live && floor === undefined) return []
-        return [
-          {
-            name: a.name,
-            role: agents.roleOf(agentsState, a.name) ?? a.role,
-            connected: live,
-            lastActivityAt: lastActivity.get(a.name) ?? floor,
-            engaged: load.engaged,
-            engagedTaskIds: load.engagedTaskIds,
-            holdsUndone: load.holdsUndone,
-            hasPendingMail: mailbox.mailboxOf(mailboxState, a.name).length > 0,
-          },
-        ]
-      }),
-    }
-    const supervised = supervisor.decide(supervisorState, supervisorView, opts.supervisor)
-    supervisorState = supervised.next
-    for (const effect of supervised.effects) {
-      supervision.push({ at: now, effect })
-      if (effect.kind === 'remind') {
-        append('task-reminder', 'system', {
-          taskId: effect.taskId,
-          to: effect.to,
-          text: `task ${effect.taskId} parked on ${effect.blockedOn}`,
-          queued: true,
-        })
-      } else if (effect.kind === 'probe') {
-        // THE QUESTION RIDES THE RECORD HERE TOO (task 132). The harness's
-        // text is a stub and stays one — rendering is the adapter's, pinned
-        // in its own suite — but the FIELDS are the record's shape, and a
-        // harness that dropped them would model a shell whose probes cannot
-        // be told apart, which is the defect this task exists to close.
-        append('agent-probe', agentStream(effect.agent), {
-          agent: effect.agent,
-          quietMinutes: Math.round(effect.quietMs / 60_000),
-          text: 'alive?',
-          probeKind: effect.probeKind,
-          ...(effect.probeKind === 'stuck' && { taskIds: effect.engagedTaskIds }),
-          queued: true,
-        })
-      } else {
-        append('worker-status', 'system', {
-          agent: effect.subject,
-          status: effect.status,
-          text: `${effect.subject} ${effect.status}`,
-          queued: true,
-        })
+  /** Without a name it is the human's own tooling. */
+  function call<N extends Tool>(
+    agent: AgentName | undefined,
+    tool: N,
+    fields: Fields<N>,
+  ): Answer & { inboxLine?: string } {
+    return during(`${agent ?? 'somebody without a name'} calls ${tool}`, (own) => {
+      own.call = { ...(agent !== undefined && { agent }), tool, fields }
+      if (agent !== undefined) state = core.called(state, agent, clock.now())
+      const done: Done = handOver(core.run(state, { tool, given: fields, caller: agent }, outside()))
+      append(done.events)
+      own.answer = done.answer
+      if (done.untold) own.untold = done.untold
+      if (agent !== undefined) {
+        const { next, inboxLine } = core.answered(state, agent, done.ids)
+        state = next
+        if (inboxLine !== undefined) own.answer = { ...done.answer, inboxLine }
       }
-    }
-  }
-
-  /** THE GREET, MINTED AS THE SHELL MINTS IT (task 133). Mirrors the adapter:
-   *  AFTER the register append, so the mailbox read sees the world the
-   *  registration created, and through the domain's own decision rather than
-   *  a local copy of the role rule. Without this the composed harness models
-   *  a system we do not run, which is the one thing it exists to prevent. */
-  function mintGreet(name: AgentName, role: AgentRole): void {
-    const greet = notifier.greetOnRegistration({
-      name,
-      role,
-      pendingIds: mailbox.mailboxOf(mailboxState, name).map((e) => e.id),
+      announce()
+      clock.advance(CALL)
+      return own.answer
     })
-    if (greet === undefined) return
-    append('greet', agentStream(greet.to), { agent: greet.to, queued: true })
   }
 
-  return {
-    clock,
-    log,
-    rng,
-    cast,
+  const dojo = {
+    /** The sensei, two workers and the human's chat, with nothing waiting for anyone.
+     *  What the scenario is about starts after this. */
+    open(): void {
+      dojo.connect('sensei', 'sensei')
+      dojo.connect('builder')
+      dojo.connect('architect')
+      dojo.connect('chat', 'user')
+      dojo.read('sensei')
+      dojo.pass(2 * MINUTE)
+      steps = []
+      announced.length = 0
+    },
 
-    // ── Sessions ──
-    register(name: AgentName, role: AgentRole): void {
-      // A NEW SESSION INHERITS NO ACT (composition law 4, task 140) — before
-      // the append, as the shell does: the register's own observe runs the
-      // notifier over a view that must already read this seat as absent.
-      lastActivity.delete(name)
-      // ADMITTED, so flagged (task 139): the harness has no replace path —
-      // every register here is a new session, and mail to the orchestrator.
-      append('register', agentStream(name), { agent: name, role, idle: false, queued: true })
-      connected.set(name, true)
-      connectedAt.set(name, clock.now())
-      mintGreet(name, role)
+    connect(name: AgentName, role: AgentRole = 'worker'): void {
+      during(`${name} connects`, () => {
+        const { next, events } = core.connect(state, { name, role }, 'admit', clock.now())
+        state = next
+        connected.add(name)
+        append(events)
+        announce()
+      })
     },
     disconnect(name: AgentName): void {
-      append('disconnect', agentStream(name), { agent: name })
-      connected.set(name, false)
-    },
-    /** Register every cast member under its spec role — the usual opening. */
-    registerAll(): void {
-      for (const a of cast) {
-        lastActivity.delete(a.name)
-        append('register', agentStream(a.name), { agent: a.name, role: a.role, idle: false, queued: true })
-        connected.set(a.name, true)
-        connectedAt.set(a.name, clock.now())
-        mintGreet(a.name, a.role)
-      }
-    },
-
-    // ── Writes (the shell's write sites) ──
-    send(from: AgentName, to: AgentName, text: string): StoredEvent {
-      return append('send', agentStream(to), { agent: to, from, text, queued: true })
-    },
-    reply(from: AgentName, text: string): StoredEvent {
-      return append('reply', agentStream(from), { agent: from, text })
-    },
-    createTask(id: string, title: string, queue: string, actor: string): StoredEvent {
-      return append('task-created', taskStream(id), { title, description: '', queue, actor })
-    },
-    taskStatus(id: string, data: KindDataMap['task-status']): StoredEvent {
-      return append('task-status', taskStream(id), data)
-    },
-    comment(id: string, agent: AgentName, role: AgentRole, text: string): StoredEvent {
-      return append('task-comment', taskStream(id), { agent, role, text })
-    },
-    reassign(id: string, to: AgentName, actor: string): StoredEvent {
-      return append('task-updated', taskStream(id), { agent: to, actor })
-    },
-    subscribe(taskId: string, agent: AgentName, actor: string): { ok: boolean } {
-      const decided = tasks.decideSubscribe?.(tasksState, { taskId, agent, actor }, isRoster)
-      if (decided === undefined || !decided.ok) return { ok: false }
-      append('task-subscribed', taskStream(taskId), decided.data)
-      return { ok: true }
-    },
-    unsubscribe(taskId: string, agent: AgentName, actor: string): { ok: boolean } {
-      const decided = tasks.decideUnsubscribe?.(tasksState, { taskId, agent, actor })
-      if (decided === undefined || !decided.ok) return { ok: false }
-      append('task-unsubscribed', taskStream(taskId), decided.data)
-      return { ok: true }
-    },
-
-    // ── The loop ──
-    tick,
-    runFor(ms: number): void {
-      for (let elapsed = 0; elapsed < ms; elapsed += gridMs) tick()
-    },
-    /** A deliberate agent act outside the announce loop — the session read
-     *  its inbox by itself (fetch-path carriage is E-territory; this is the
-     *  plain "the agent woke up on its own" case). */
-    act(name: AgentName): void {
-      wake(name)
-    },
-
-    // ── Reads (every one derived from the owning module) ──
-    mailboxIds(name: AgentName): number[] {
-      return mailbox.mailboxOf(mailboxState, name).map((e) => e.id)
-    },
-    mailboxEvents(name: AgentName): readonly StoredEvent[] {
-      return mailbox.mailboxOf(mailboxState, name)
-    },
-    counts(name: AgentName) {
-      return mailbox.countsFor(mailboxState, name, viewFacts())
-    },
-    pendingPairs(): readonly PendingPair[] {
-      return mailbox.pendingPairs(mailboxState).map((p) => ({ recipient: p.recipient, eventId: p.eventId }))
-    },
-    task(id: string) {
-      return tasks.taskOf(tasksState, id)
-    },
-    subscribersOf(id: string): readonly AgentName[] {
-      return tasks.subscribersOf?.(tasksState, id) ?? []
-    },
-    seat,
-    announcements: (): readonly Announcement[] => announcements,
-    supervision: (): readonly PerformedEffect[] => supervision,
-    reports() {
-      return supervision.filter((s) => s.effect.kind === 'report')
-    },
-    probes() {
-      return supervision.filter((s) => s.effect.kind === 'probe')
-    },
-    reminders() {
-      return supervision.filter((s) => s.effect.kind === 'remind')
-    },
-
-    /**
-     * The hindsight walk (spec §5's replay checker) over everything this
-     * dojo recorded, with the context EVOLVING exactly as composition law 1
-     * evolves it: shadow folds advance per event before resolution reads.
-     * The pending bookkeeping is replayCheck's own — independent of the
-     * mailbox state the run maintained — and the result's pending must
-     * equal the mailbox's, which the caller asserts.
-     */
-    groundTruth(): ReplayResult {
-      let shadowAgents = agents.initial()
-      let shadowTasks = tasks.initial()
-      const shadowRoster = (n: AgentName) => agents.isDojoAgent(shadowAgents, n)
-      const ctx = {
-        orchestrator: undefined as AgentName | undefined,
-        subscribersOf: (id: string) => tasks.subscribersOf?.(shadowTasks, id) ?? [],
-      }
-      return replayCheck(log.events(), {
-        resolution,
-        ctx,
-        observe: (event) => {
-          shadowAgents = agents.fold(shadowAgents, event)
-          ctx.orchestrator = agents.orchestratorOf(shadowAgents)
-          shadowTasks = tasks.fold(shadowTasks, event, shadowRoster, ctx.orchestrator)
-        },
-        clearedPairsOf: (event) => {
-          if (event.type !== 'ack') return []
-          const data = event.data as AckData | undefined
-          if (typeof data?.caller !== 'string' || !Array.isArray(data.cleared)) return []
-          return data.cleared.map((c) => ({ recipient: data.caller as AgentName, eventId: c.eventId }))
-        },
+      during(`${name} disconnects`, () => {
+        const { next, events } = core.disconnect(state, name)
+        state = next
+        connected.delete(name)
+        append(events)
+        announce()
       })
     },
+
+    call,
+    /** A call that has to work, with its text. */
+    do<N extends Tool>(agent: AgentName, tool: N, fields: Fields<N>): string {
+      const answer = call(agent, tool, fields)
+      if (!answer.ok) throw new Error(`${agent}, ${tool}: ${answer.text}`)
+      return answer.text ?? ''
+    },
+    /** Reads everything that waits for an agent and acknowledges it. */
+    read(agent: AgentName): readonly Message[] {
+      const answer = call(agent, 'inbox', { view: 'full' })
+      const { messages } = (answer.ok ? answer.data : {}) as Extract<InboxAnswer, { messages: unknown }>
+      if (messages.length > 0) call(agent, 'ack', { messages: messages.map(({ id, code }) => ({ id, code })) })
+      return messages
+    },
+    /** The human writes in the chat. */
+    write(text: string, to: AgentName = 'sensei', from: AgentName = 'chat'): void {
+      during(`the human writes through ${from}`, () => {
+        const sentAt = new Date(clock.now()).toISOString()
+        append(handOver(core.send(state, { from, to, text, sentAt })).events)
+        announce()
+        clock.advance(CALL)
+      })
+    },
+    /** What only the shell writes, such as the librarian's report. */
+    record(what: string, event: NewEvent): void {
+      during(what, () => {
+        append([event])
+        announce()
+      })
+    },
+    /** An event as an older Jean wrote it. */
+    recordOld(type: string, stream: string, data: unknown): void {
+      fold(log.appendOld(type, stream, data))
+    },
+    /** An event that is in the log's file, but that Jean hasn't folded yet. */
+    writeAhead({ type, stream, data }: NewEvent): void {
+      ahead.push({ id: log.events().length + 1, ts: new Date(clock.now()).toISOString(), type, stream, data })
+    },
+    /** The librarian took everything so far into this page. */
+    consolidate(page: SearchDoc): void {
+      wiki?.push(page)
+      consolidatedThrough = core.after(state)
+    },
+
+    /** The wiki's folder can't be read any more. */
+    loseWiki(): void {
+      wiki = undefined
+    },
+    /** The server starts again: it has the log, and nobody is connected. */
+    restart(): void {
+      connected.clear()
+      state = log.events().reduce(core.fold, core.initial(CONFIG, clock.now()))
+    },
+
+    /** Minute by minute, as the server's own clock does. */
+    pass(ms: number): void {
+      for (let passed = 0; passed < ms; passed += MINUTE) {
+        clock.advance(MINUTE)
+        during('time passes', () => {
+          append(core.supervise(state, clock.now()))
+          announce()
+        })
+      }
+    },
+    /** What an agent does each time it hears that mail is waiting. */
+    whenAnnounced(agent: AgentName, go: () => void): void {
+      wakes.set(agent, go)
+    },
+    /** Whether an announcement fails to get into the agent's session. */
+    whetherMissed(agent: AgentName, is: () => boolean): void {
+      deaf.set(agent, is)
+    },
+
+    now: () => clock.now(),
+    task(id: number): Task {
+      const task = tasks.taskOf(parts().tasks, id)
+      if (task === undefined) throw new Error(`there is no task ${id}`)
+      return task
+    },
+    /** What waits for an agent, in Jean's words, without a call. */
+    waitingFor: (agent: AgentName): readonly string[] => mail(agent).map(({ text }) => text),
+    waitingWithCodes: (agent: AgentName) => mail(agent).map(({ id, code }) => ({ id, code })),
+    events: (...kinds: KnownKind[]): readonly StoredEvent[] =>
+      log.events().filter(({ type }) => kinds.length === 0 || kinds.some((kind) => kind === type)),
+    announcements: (agent: AgentName) => announced.filter(({ to }) => to === agent),
+    steps: (): readonly Step[] => steps,
+
+    /**
+     * Holds in every scenario: the log alone gives the same mailboxes, by a walk that
+     * keeps its own books, and the same tasks and mailboxes when Jean reads it again.
+     */
+    check(): ReplayResult {
+      let past = core.initial(CONFIG, clock.now())
+      const walk = replayCheck(log.events(), {
+        resolution,
+        ctx: {
+          get orchestrator() {
+            return agents.orchestratorOf(core.partsOf(past).agents)
+          },
+          subscribersOf: (id) => tasks.subscribersOf(core.partsOf(past).tasks, id),
+        },
+        observe: (event) => {
+          past = core.fold(past, event)
+        },
+        clearedPairsOf: ({ type, data }) => {
+          const { caller, cleared = [] } = (type === 'ack' ? data : {}) as Partial<AckData>
+          return caller === undefined ? [] : cleared.map(({ eventId }) => ({ recipient: caller, eventId }))
+        },
+      })
+      const pairs = (found: readonly { recipient: AgentName; eventId: number }[]) =>
+        found.map(({ recipient, eventId }) => `${eventId} ${recipient}`).sort()
+      const now = pairs(mailbox.pendingPairs(parts().mailbox))
+      expect(pairs(walk.pending)).toEqual(now)
+      expect(pairs(mailbox.pendingPairs(core.partsOf(past).mailbox))).toEqual(now)
+      expect(tasks.all(core.partsOf(past).tasks)).toEqual(tasks.all(parts().tasks))
+      return walk
+    },
   }
+  return dojo
 }
 
 export type Dojo = ReturnType<typeof createDojo>
+
+/** A test that plays a script in a dojo of its own, checks it and records it. */
+export function scenario(title: string, play: (dojo: Dojo) => void): void {
+  test(title, async () => {
+    const dojo = createDojo()
+    dojo.open()
+    play(dojo)
+    dojo.check()
+    const folder = process.env.RECORD_SCENARIOS
+    if (folder === undefined) return
+    const name = title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+    await Bun.write(`${folder}/${name}.json`, JSON.stringify({ title, steps: dojo.steps() }, undefined, 2))
+  })
+}

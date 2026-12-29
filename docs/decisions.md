@@ -343,7 +343,7 @@ Around August 2026 the core was rebuilt against a written specification and a de
 - **A park names its blocker.** Waiting requires `sensei`, `human` or `external`; a park can carry a time; moving a parked task between levels is its own operation. Reminders go to the sensei, and a human blocker is reminded daily, not hourly: a person doesn't answer faster for being asked more often.
 - **The board stays in the sensei's hand.** A worker can park its own task on the sensei; every other move, and closing, is the sensei's.
 - **Check quiet work, not quiet agents.** Only an agent holding work in progress, with no mail waiting, is asked about it after a quiet spell; mail already waiting is its own reminder. Every report that an agent is down or stuck gets a matching report when it is back.
-- **Decisions in a pure core, written by two hands.** Every rule lives in a domain module with no I/O, behind an adapter that composes facts and performs effects; each module's contract and its implementation are written by different hands.
+- **Decisions in a pure core, written by two hands.** Every rule lives in a domain module with no I/O, behind an adapter that performs effects; each module's contract and its implementation are written by different hands.
 
 See [Messaging](messaging.md) and [Tasks](tasks.md) for the design as it stands.
 
@@ -432,6 +432,7 @@ An agent used to get the event itself from its mailbox, and had to know what eac
 - **One list of commands for tools and HTTP.** A tool and its route give the same command, with the same fields, checks and answers. `POST /send` stays, since dojos write to each other with it, but the older routes for tasks are gone. Rejected: keeping them to refuse and name the new one, since a script that calls them is corrected once.
 - **What is wrong is said.** A call with an unknown field, a wrong value or a name that doesn't exist is refused with the reason. Rejected: ignoring what isn't known, and an empty list for a name that nobody has, since the caller takes both for an answer. An acknowledgement still counts for its right codes, and names the wrong ones. The cost: a call that was nearly right has to be made again.
 - **Every tool goes over HTTP.** The WebSocket only says that an agent is there and announces mail. A session with an older plugin is refused, since it would go on without hearing about its mail.
+- **The domain's modules are put together once, in the domain.** The server and the scenarios that test the whole use the same piece. Rejected: putting them together in the server, since the scenarios would then need a second version and test that one.
 - **One lock for changes to a task.** Otherwise two tasks created at the same moment could get the same number, and naming the current status would be no protection. Rejected: one command after another for everything, since the rest doesn't need it.
 - **`get_task` always returns the comments, and the messages only when asked.** Comments are written for whoever works on the task next. The note of a worker that handed the task back is among them for the same reason.
 - **`memorize` has no `scope`.** It marked a memory as about the human or about the dojo, and nothing acted on it.

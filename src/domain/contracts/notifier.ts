@@ -152,11 +152,7 @@ export type AnnounceEffect = {
   to: AgentName
   /** Exactly the ids this announcement tells the agent about. */
   ids: readonly number[]
-  /** The count-bearing summary line's inputs, not prose — the adapter
-   *  renders (core never returns display strings it doesn't have to): "3
-   *  messages pending, at least one from the human. Read with the inbox tool;
-   *  acking is what clears them." Without blocking mail "3 messages pending.",
-   *  and for a single one "1 message pending, from the human." */
+  /** What its words are made from (`messages.ts`). */
   pendingCount: number
   hasBlocking: boolean
 }

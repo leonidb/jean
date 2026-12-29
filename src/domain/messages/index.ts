@@ -2,14 +2,9 @@
 
 import type { MessageNames, MessagesContract } from '../contracts/messages.ts'
 import type { TaskMoment } from '../contracts/tasks.ts'
-import {
-  type AgentName,
-  type KindDataMap,
-  type KnownKind,
-  type Time,
-  taskIdFromStream,
-} from '../contracts/vocabulary.ts'
+import { type AgentName, type KindDataMap, type KnownKind, taskIdFromStream } from '../contracts/vocabulary.ts'
 import { isName } from '../names.ts'
+import { capitalized, count, howLong, list, statusWords, timeWords, waitsFor } from '../words.ts'
 
 type About = {
   reader: AgentName
@@ -40,8 +35,6 @@ function by(name: AgentName | undefined, about: About): string {
   return words === name ? words : capitalized(words)
 }
 
-const capitalized = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
-
 /** A chat that connects isn't the human, who may be asleep. */
 function session(name: AgentName | undefined, about: About): string {
   const role = about.names.roleOf(need(name, 'agent'))
@@ -57,10 +50,6 @@ const titleOf = (id: number, { names }: About): string => `"${need(names.titleOf
 const title = (about: About): string => titleOf(need(about.taskId, 'the task'), about)
 const task = (about: About): string => `task ${need(about.taskId, 'the task')}`
 
-function list(parts: readonly string[], word: 'and' | 'or'): string {
-  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} ${word} ${parts.at(-1)}`
-}
-
 const withTitles = (ids: readonly number[], about: About): string[] => ids.map((id) => `${id} ${titleOf(id, about)}`)
 
 /** "task 12, T" or "tasks 12 T and 15 T". */
@@ -74,29 +63,10 @@ function named(taskIds: readonly number[] | undefined, about: About): { ids: rea
 
 const wasOrWere = (ids: readonly number[]): string => (ids.length === 1 ? ', was' : ' were')
 
-const waitsFor = (party: string): string => (party === 'external' ? 'something outside' : `the ${party}`)
-
-function statusWords(status: string, waitingFor: string | undefined): string {
-  if (status === 'in-progress') return 'in progress'
-  return status === 'waiting' && waitingFor !== undefined ? `waiting for ${waitsFor(waitingFor)}` : status
-}
-
 function statusNow({ moment }: About): string {
   const { status, waitingFor } = need(moment, 'how the task stood')
   return `Status: ${statusWords(status, waitingFor)}.`
 }
-
-// ── Times and numbers ────────────────────────────────────────────
-
-const timeWords = (time: Time): string => `${new Date(time).toISOString().slice(0, 16).replace('T', ' ')} UTC`
-
-function howLong(minutes: number | undefined): string {
-  const days = Math.floor(need(minutes, 'quietMinutes') / 1440)
-  if (days === 0) return count(need(minutes, 'quietMinutes'), 'minute')
-  return days === 1 ? 'a day' : `${days} days`
-}
-
-const count = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? '' : 's'}`
 
 // ── The texts ────────────────────────────────────────────────────
 
@@ -135,7 +105,7 @@ const TEXTS: { [K in Exclude<KnownKind, Unread>]: (data: KindDataMap[K], about: 
     const change =
       from === 'waiting' && to === 'waiting'
         ? `changed what ${task(about)} waits for, to ${waitsFor(need(waitingFor, 'waitingFor'))}`
-        : `set ${task(about)} from ${statusWords(need(from, 'from'), undefined)} to ${statusWords(need(to, 'to'), waitingFor)}`
+        : `set ${task(about)} from ${statusWords(need(from, 'from'))} to ${statusWords(need(to, 'to'), waitingFor)}`
     const text = `${by(actor, about)} ${change}${until}: ${title(about)}. Owner: ${whom(owner, about)}.`
     return owner === about.reader && to === 'in-progress' ? `${text} Load ${task(about)} and start.` : text
   },
@@ -180,7 +150,7 @@ const TEXTS: { [K in Exclude<KnownKind, Unread>]: (data: KindDataMap[K], about: 
   },
 
   'agent-probe': ({ probeKind, quietMinutes, taskIds }, about) => {
-    const quiet = `you made no call to Jean for ${howLong(quietMinutes)}`
+    const quiet = `you made no call to Jean for ${howLong(need(quietMinutes, 'quietMinutes'))}`
     if (need(probeKind, 'probeKind') === 'idle') {
       return `${capitalized(quiet)}, and had no task in progress or waiting. Are you still there? If you are, acknowledge this message, that's enough.`
     }
@@ -205,7 +175,7 @@ const TEXTS: { [K in Exclude<KnownKind, Unread>]: (data: KindDataMap[K], about: 
     if (need(status, 'status') === 'recovered') return `${by(agent, about)} made a call to Jean again.`
     const { ids, words } = named(taskIds, about)
     const connection = status === 'down' ? "wasn't connected" : 'was connected'
-    return `${by(agent, about)} made no call to Jean for ${howLong(quietMinutes)}. ${capitalized(words)}${wasOrWere(ids)} in progress with ${called(agent, about)}. Its session ${connection}.`
+    return `${by(agent, about)} made no call to Jean for ${howLong(need(quietMinutes, 'quietMinutes'))}. ${capitalized(words)}${wasOrWere(ids)} in progress with ${called(agent, about)}. Its session ${connection}.`
   },
 
   register: ({ agent }, about) => `${session(agent, about)} connected.`,
@@ -280,5 +250,11 @@ export const messages: MessagesContract = {
     const fromHuman = blocking === 0 ? '' : isOne ? ', from the human' : `, ${blocking} from the human`
     const [them, clears] = isOne ? ['it', 'clears it'] : ['them', 'clears them']
     return `[inbox] ${count(total, 'message')} pending${fromHuman}. Read ${them} with the inbox tool when you finish the current step; acking is what ${clears}.`
+  },
+
+  announcementFor({ pendingCount, hasBlocking }) {
+    const isOne = pendingCount === 1
+    const fromHuman = !hasBlocking ? '' : isOne ? ', from the human' : ', at least one from the human'
+    return `${count(pendingCount, 'message')} pending${fromHuman}. Read with the inbox tool; acking is what clears ${isOne ? 'it' : 'them'}.`
   },
 }

@@ -164,7 +164,8 @@
  * titles "task 12, 15 or 18". One of a thing is told as one: "1 open task had …
  * shows how it stands.", "1 page changed", "It couldn't settle 1 thing. Settle it
  * or ask the human, and memorize the answer." How long something took is told in
- * minutes, and from a day on in whole days: "a day", "2 days".
+ * minutes up to 119, then in whole hours from "2 hours" on, and from a day on in
+ * whole days: "a day", "2 days".
  *
  * ── THE INBOX LINE ──
  *
@@ -180,13 +181,24 @@
  * ONLY THE NUMBERS, never a text (ruled 2026-12-29): it stands under an answer that
  * is about something else, so it is always as short as this.
  *
+ * ── THE ANNOUNCEMENT ──
+ *
+ * What reaches a session by itself (`notifier.ts`):
+ *
+ *   "3 messages pending, at least one from the human. Read with the inbox tool;
+ *   acking is what clears them."
+ *
+ * A single one: "1 message pending, from the human. Read with the inbox tool; acking
+ * is what clears it." With none from the human, "3 messages pending. Read …"
+ *
  * What the types cannot enforce, and what does: that every kind with a recipient
  * has a text, whose words stand where, that nothing but the names and the moment
- * comes from outside the event, and what the inbox line says are held by
- * `messages.conformance.test.ts`.
+ * comes from outside the event, and what the inbox line and the announcement say are
+ * held by `messages.conformance.test.ts`.
  */
 
 import type { AckCode, FetchedEvent, MailboxCounts } from './mailbox.ts'
+import type { AnnounceEffect } from './notifier.ts'
 import type { TaskMoment } from './tasks.ts'
 import type { AgentName, AgentRole, Time } from './vocabulary.ts'
 
@@ -228,4 +240,6 @@ export type MessagesContract = {
 
   /** The inbox line. Undefined when nothing is pending. */
   lineFor: (counts: MailboxCounts) => string | undefined
+  /** The words of an announcement. There is none about nothing. */
+  announcementFor: (announced: Pick<AnnounceEffect, 'pendingCount' | 'hasBlocking'>) => string
 }

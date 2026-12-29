@@ -39,8 +39,6 @@ export const routing: RoutingContract = {
       route: 'adapter',
       stream,
       data: (delivered) => ({ ...record, delivered }),
-      undeliveredNotice: (delivered) =>
-        delivered ? undefined : 'no agent or peer by that name is registered here, or it is offline',
     }
   },
 }

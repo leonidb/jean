@@ -309,6 +309,7 @@ export type GreetData = {
 
 export type AgentProbeData = {
   agent: AgentName
+  /** Whole minutes that have passed: 30 until it is 31. */
   quietMinutes: number
   /** WHICH QUESTION (task 132). The two probes are different asks — mid-work
    *  silence, and nothing-held silence — and a recipient that cannot tell
@@ -330,7 +331,7 @@ export type WorkerStatusData = {
   /** `up-but-stuck` and `down` are one report, and differ in whether the agent
    *  was connected. `recovered`: a call after an `up-but-stuck`. */
   status: 'down' | 'up-but-stuck' | 'recovered'
-  /** Absent in format 1, and on a `recovered`. */
+  /** As in `agent-probe`. Absent in format 1, and on a `recovered`. */
   quietMinutes?: number
   /** The tasks it had in progress. The same. */
   taskIds?: readonly number[]

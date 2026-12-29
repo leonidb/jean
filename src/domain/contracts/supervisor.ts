@@ -83,7 +83,8 @@
  * orchestrator's mail already (`resolution.ts`), and so it is after an
  * `up-but-stuck` whose session ended. No other event says it a second time.
  *
- * AFTER A RESTART of the server the clocks start when the sessions connect again.
+ * AFTER A RESTART of the server the clocks start again: with its session for an agent
+ * that connects, with the server for one that doesn't, since nobody knows its last call.
  * So a silence that spans it is reported, up to one full limit later. If it had
  * been reported before, the `register` has closed that report, and it is
  * reported again.
