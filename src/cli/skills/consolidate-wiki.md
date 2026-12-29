@@ -118,7 +118,7 @@ Three input types: memory events, completed tasks, raw_context source files.
 
 ```bash
 PORT=$(cat ../../infra.port)
-curl -s "http://127.0.0.1:$PORT/history?stream=memory&afterId=<lastEventId>"
+curl -s "http://127.0.0.1:$PORT/context/recent?since=<lastEventId>"
 ```
 
 Or read directly from the event log:
@@ -130,10 +130,10 @@ cat ../../history.jsonl | jq -c 'select(.type == "memory" and .id > <lastEventId
 **Completed tasks** — fetch with comments via the API (the projection isn't trivial to rebuild):
 
 ```bash
-curl -s "http://127.0.0.1:$PORT/tasks/<id>?include=comments,messages,playbook"
+curl -s "http://127.0.0.1:$PORT/tasks/<id>?messages=true"
 ```
 
-Filter `task-status` events with `data.to === "done"` from the event log to find candidates since cursor. Each event's `stream` field is `task-<id>`, and `data.from` shows the prior state (e.g. `active` → `done`).
+Filter `task-status` events with `data.to === "done"` from the event log to find candidates since cursor. Each event's `stream` field is `task-<id>`, and `data.from` shows the prior state (e.g. `in-progress` → `done`).
 
 **raw_context files** — human-curated source material under `.jean/raw_context/`. Find new/modified files since the raw cursor:
 
@@ -259,7 +259,7 @@ The deterministic pre-spawn recovery routine handles most of these before you st
 ## What you do NOT do
 
 - **Don't read or write outside `.jean/`** — your work is the wiki, nothing else.
-- **Don't reply to anyone** — you don't have MCP loaded; no `reply` or `send` tools exist. Your output is the wiki itself + the `wiki-consolidated` event.
+- **Don't reply to anyone** — you don't have MCP loaded; no `send` tool exists. Your output is the wiki itself + the `wiki-consolidated` event.
 - **Don't ask the human anything.** You run unattended on a schedule. If you can't make a decision, leave the input for the next run and note it in `log.md`.
 - **Don't memorize.** Memory is for agents observing the world; you're the consumer of memories. Recording a `wiki-consolidated` event is enough.
 - **Don't promote content to the repo.** That's the human's call. You only manage `.jean/context/`.

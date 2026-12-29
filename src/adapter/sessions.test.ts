@@ -177,19 +177,19 @@ describe('what reaches a session', () => {
   test('of a chat is the message itself, and an agent’s call answers it over HTTP', async () => {
     const dojo = await openDojo()
     await dojo.connect('sensei', 'sensei')
-    const page = await dojo.connect('page', 'user')
+    const phone = await dojo.connect('phone', 'user')
     await dojo.do('sensei', 'create_task', { title: 'Dark mode' })
-    expect(await dojo.do('sensei', 'send', { to: 'page', text: 'Which blue?', taskId: 1 })).toBe('Sent to page.')
-    expect(await until(() => delivered(page)[0])).toEqual({
+    expect(await dojo.do('sensei', 'send', { to: 'phone', text: 'Which blue?', taskId: 1 })).toBe('Sent to phone.')
+    expect(await until(() => delivered(phone)[0])).toEqual({
       type: 'deliver',
       from: 'sensei',
       text: 'Which blue?',
       taskId: 1,
     })
-    await dojo.request('POST', '/send', { as: 'page', body: { from: 'page', to: 'sensei', text: 'The dark one.' } })
+    await dojo.request('POST', '/send', { as: 'phone', body: { from: 'phone', to: 'sensei', text: 'The dark one.' } })
     // The human's come first.
     expect((await dojo.read('sensei'))[0]).toMatchObject({
-      text: 'The human wrote, through page. Answer there, with `send`.',
+      text: 'The human wrote, through phone. Answer there, with `send`.',
       quote: 'The dark one.',
     })
   })
@@ -197,27 +197,27 @@ describe('what reaches a session', () => {
   test('of a chat that is gone is nothing, and the sender learns it', async () => {
     const dojo = await openDojo()
     await dojo.connect('sensei', 'sensei')
-    await (await dojo.connect('page', 'user')).close()
+    await (await dojo.connect('phone', 'user')).close()
     await until(() => dojo.events('disconnect')[0])
-    expect(await dojo.call('sensei', 'send', { to: 'page', text: 'It is done.' })).toMatchObject({
+    expect(await dojo.call('sensei', 'send', { to: 'phone', text: 'It is done.' })).toMatchObject({
       status: 409,
-      body: { error: "page isn't connected, so nothing was sent.", refusal: 'not-connected' },
+      body: { error: "phone isn't connected, so nothing was sent.", refusal: 'not-connected' },
     })
-    expect(dojo.events('send').at(-1)?.data).toMatchObject({ agent: 'page', delivered: false })
+    expect(dojo.events('send').at(-1)?.data).toMatchObject({ agent: 'phone', delivered: false })
   })
 
   test('has files only if it shows them', async () => {
     const dojo = await openDojo()
     await dojo.connect('sensei', 'sensei')
     await dojo.connect('plain', 'user')
-    const page = await dojo.connect('page', 'user', { takesFiles: true })
+    const phone = await dojo.connect('phone', 'user', { takesFiles: true })
     const files = [`${dojo.dir}/history.jsonl`]
     expect((await dojo.call('sensei', 'send', { to: 'plain', text: 'Look.', files })).body).toMatchObject({
       error: "plain can't take files. Nothing was sent.",
       refusal: 'takes-no-files',
     })
-    await dojo.do('sensei', 'send', { to: 'page', text: 'Look.', files })
-    expect(await until(() => delivered(page)[0])).toMatchObject({ files })
+    await dojo.do('sensei', 'send', { to: 'phone', text: 'Look.', files })
+    expect(await until(() => delivered(phone)[0])).toMatchObject({ files })
   })
 })
 

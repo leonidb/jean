@@ -146,7 +146,7 @@
  *     several tasks            "… Tasks 12 T and 15 T were in progress with builder.
  *                              …"
  *   register, disconnect       "builder connected." / "builder disconnected." A chat is
- *                              only the bridge: "The human's chat dashboard connected."
+ *                              only the bridge: "The human's chat telegram connected."
  *                              And "The dojo shop connected."
  *   trigger-fired              "The trigger morning-brief fired." The prompt is the
  *                              `quote`

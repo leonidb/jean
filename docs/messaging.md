@@ -141,8 +141,6 @@ Mail is **blocking** when its sender is the human. It is announced at once, even
 
 The human usually writes through a **chat bridge**: each dojo can have its own Telegram bot (or Slack app), registered as an agent with the `user` role. What the human writes to it lands in the sensei's mailbox as blocking mail, and what the sensei sends to the human goes back to the chat, in Telegram with files.
 
-A page of your own can be a chat too. It registers over the WebSocket with the role `user`, shows the messages that come in, and sends what the human writes with `POST /send`. The addresses are in `src/domain/contracts/http.ts`.
-
 ## Sending and commenting
 
 - **`send`** carries a message. The sensei names whom it is for: an agent, the human's chat, or another dojo. A worker's always goes to the sensei, so its tool has no recipient to choose: a question, an interim result, an answer. It is found with a task only if the sender names the task. A message changes nothing about a task, neither who has it nor its status ([How a task changes hands](tasks.md#how-a-task-changes-hands)). When the sensei writes to a worker about a task, the answer says who has it.
@@ -155,7 +153,7 @@ The sensei doesn't see a worker's session, so what it should know has to be sent
 
 ## Left to the agents
 
-When to stop and read is the agent's call: an announcement and the inbox line say how much is waiting, and the summary is enough to decide whether any of it matters now. The skills tell an agent to finish its current step first, to start from the summary when many messages are waiting and fetch those it is about to handle, and to acknowledge a message once it has decided what to do with it, even when the decision is to hold it. What to do with a message, and whom to ask, is the agent's own judgment.
+When to stop and read is the agent's call: an announcement and the inbox line say how much is waiting, and the summary is enough to decide whether any of it matters now. The skills and the descriptions of the tools tell an agent to finish its current step first, to start from the summary when several messages are waiting, and to acknowledge a message once it has decided what to do with it, even if there is nothing to do. What to do with a message, and whom to ask, is the agent's own judgment.
 
 ## Defaults
 

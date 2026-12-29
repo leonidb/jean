@@ -101,7 +101,7 @@ describe('the bridge', () => {
     const { dojo, hosting } = await opened()
     const read = async (path: string) => (await dojo.request('GET', path)).body
     expect(await read('/status')).toMatchObject({ bridge: { configured: true, kind: 'telegram' } })
-    await dojo.connect('page', 'user')
+    await dojo.connect('phone', 'user')
     await hosting.start()
     const { agents } = (await read('/agents')) as { agents: { name: string; transport?: unknown }[] }
     expect(agents.filter(({ transport }) => transport !== undefined)).toMatchObject([

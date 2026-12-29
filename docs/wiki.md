@@ -41,7 +41,7 @@ The draft keeps only what will last: a memory that is just task status, or not w
 
 - **One concept per page**: one decision, convention, component or topic, so an update touches one page and a reader opens only what it needs. A page covering two concepts is split.
 - **A `description:` in every page's frontmatter**, one sentence on what the page holds.
-- **`index.md`** lists every page with its description, so a reader picks the one to three pages worth opening without opening the rest. The review rebuilds it on every run.
+- **`index.md`** lists every page with its description, so a reader picks the one to three pages worth opening without opening the rest. The review rebuilds it on every run; until the first one, a new dojo has a short one from `jean dojo init`.
 - **`[[wiki-links]]`** connect pages; **`log.md`** records each run that changed the wiki.
 
 Pages carry no authorship: a page merges memories from many agents, and who recorded what stays in the event log. `.jean/context/` is its own git repository, one commit per run that changes it.

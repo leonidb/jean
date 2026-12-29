@@ -1011,9 +1011,20 @@ function shipFrameworkSkills(jeanDir: string) {
 const SEED_CONTEXT_README = `# Dojo context
 
 Describe what this dojo is for — the project, the goals, links to external references.
-Agents read everything in this directory when orienting.
 
-Add more files alongside this one as the project's context grows.
+The librarian adds the other pages, from what the agents memorize.
+`
+
+/** Until the librarian writes the real one. */
+const SEED_CONTEXT_INDEX = `---
+description: The list of all pages in the wiki.
+---
+
+# Index
+
+The librarian writes this list when it adds the first pages. Until then there is one:
+
+- [[readme]] — what this dojo is for
 `
 
 const WORKSPACE_README = `# Workspace — the sensei's own repo
@@ -1023,7 +1034,7 @@ Sensei-only writes; all agents may read. Two admission classes, nothing else:
 - Records the sensei wrote (writeups too rich for the lossy wiki).
 
 Nothing lives here without a memorized wiki pointer. Commit every change.
-See the \`context\` skill ("Where data lives") for the full model.
+See the \`context\` skill ("Where things are") for the full model.
 `
 
 /** Create `.jean/workspace/` as a git repo of its own (sensei-only writes; see
@@ -1143,9 +1154,10 @@ async function cmdDojoInit(args: string[]) {
 
   // Seed context so agents have a starting document to read and extend.
   writeFileSync(resolve(jeanDir, 'context', 'readme.md'), SEED_CONTEXT_README)
+  writeFileSync(resolve(jeanDir, 'context', 'index.md'), SEED_CONTEXT_INDEX)
 
   // Sensei's workspace (own git repo) — the maintained-state home beyond
-  // wiki/raw_context. See the context skill ("Where data lives").
+  // wiki/raw_context. See the context skill ("Where things are").
   ensureWorkspace(jeanDir)
 
   // Git repo

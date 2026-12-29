@@ -40,7 +40,7 @@ The canonical shape, harvested from a work dojo's playbooks (`review`, `reproduc
 - **Output / human-interaction rules** — where results go (the task; not Slack/PR directly), who talks to the human (sensei is the only voice on Slack).
 - **Git / artifact conventions** — branch naming, "never `git push`", etc. *(Note: push discipline is a playbook convention, never a framework gate — some dojos legitimately push and merge freely.)*
 - **Done / lifecycle** — when the task closes, and the nuances (`waiting` vs `done`, task stays alive across iterations, re-opens on follow-up).
-- **`## Checklist`** — `- [ ]` *verifiable per-task actions*. This is the reliability mechanism: the sensei pastes it verbatim into every dispatch, the worker answers each `[x]` (done + evidence) or `[ ]` (skipped + reason), and the sensei refuses to close the task until each is addressed. Soft prose becomes a structured contract here.
+- **`## Checklist`** — `- [ ]` *verifiable per-task actions*. This is the reliability mechanism: the worker gets it with the task and answers each `[x]` (done + evidence) or `[ ]` (skipped + reason), and the sensei closes the task only when each is addressed. Soft prose becomes a structured contract here.
 
 The checklist is why a work dojo's "commit to a local branch, never push, report via the task" convention holds in practice despite being plain prose.
 

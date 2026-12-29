@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { readRegistry } from '../infra/registry.ts'
@@ -81,6 +81,12 @@ describe('jean dojo init', () => {
     const readmePath = resolve(dojo, '.jean', 'context', 'readme.md')
     expect(existsSync(readmePath)).toBe(true)
     expect(readFileSync(readmePath, 'utf8')).toContain('Dojo context')
+    // Agents read this list when they start. It has to name what is there.
+    const index = readFileSync(resolve(dojo, '.jean', 'context', 'index.md'), 'utf8')
+    expect(index).toContain('The librarian writes this list')
+    expect([...index.matchAll(/^- \[\[(.+)\]\] — ./gm)].map(([, page]) => `${page}.md`)).toEqual(
+      readdirSync(resolve(dojo, '.jean', 'context')).filter((name) => name !== 'index.md'),
+    )
 
     // Workspace is its own git repo with an initial commit (sensei-owned home;
     // historyless workspace would recreate the uncommitted-artifact fragility).

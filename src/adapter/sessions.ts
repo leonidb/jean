@@ -1,4 +1,4 @@
-/** Who is connected: plugins and pages over the WebSocket, and the bridge and other dojos
+/** Who is connected: plugins and chats over the WebSocket, and the bridge and other dojos
  *  that this server holds itself. */
 
 import { agents } from '../domain/agents/index.ts'

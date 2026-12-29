@@ -1,7 +1,6 @@
 /**
- * The HTTP contract: how a session, a page of one's own, the command line and another
- * dojo reach the server. What can be asked, and every word of an answer, is in
- * `commands.ts`.
+ * The HTTP contract: how a session, the command line and another dojo reach the
+ * server. What can be asked, and every word of an answer, is in `commands.ts`.
  *
  * ── WHO CALLS ──
  *
@@ -64,10 +63,6 @@
  * comes for a session that is refused, and for any frame that isn't a `register`:
  * "Only `register` goes over the WebSocket. Everything else goes over HTTP." What was
  * in it would otherwise be lost, and nobody would know.
- *
- * A PAGE OF ONE'S OWN is a chat like any other: it registers with a version and the
- * role `user`, shows what is delivered, and sends with `POST /send`, where `from` is
- * its name.
  *
  * ── THE PLUGIN ──
  *
