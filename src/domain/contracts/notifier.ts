@@ -112,7 +112,7 @@ export type AgentNotifyFacts = {
   name: AgentName
   /** The agent's mailbox, ids in log order — from mailboxOf, nothing else. */
   pendingIds: readonly number[]
-  /** Does the mailbox hold blocking mail (a human is waiting)? From the
+  /** Does the mailbox hold blocking mail (from the human)? From the
    *  mailbox's classification over the SAME facts the views use. */
   hasBlocking: boolean
   /** Epoch ms of the agent's last own act IN ITS CURRENT SESSION; absent =
@@ -149,7 +149,10 @@ export type AnnounceEffect = {
   /** Exactly the ids this announcement tells the agent about. */
   ids: readonly number[]
   /** The count-bearing summary line's inputs, not prose — the adapter
-   *  renders (core never returns display strings it doesn't have to). */
+   *  renders (core never returns display strings it doesn't have to): "3
+   *  messages pending, at least one from the human. Read with the inbox tool;
+   *  acking is what clears them." Without blocking mail "3 messages pending.",
+   *  and for a single one "1 message pending, from the human." */
   pendingCount: number
   hasBlocking: boolean
 }
@@ -278,14 +281,15 @@ export type NotifyOutcome =
     }
 
 /**
- * The executor UNIT — see the header's pair-laws (a)–(c). `emit` appends a
- * history event (the nudge record); `stamp` records delivery evidence for
- * the ids an accepted announce told the agent about.
+ * The executor UNIT — see the header's pair-laws (a)–(c). `stamp` records
+ * delivery evidence for the ids an accepted announce told the agent about: in
+ * memory for the ack's record, and as a line of `activity.jsonl` (`activity.ts`).
+ *
+ * AN ANNOUNCEMENT IS NO EVENT (ruled 2026-12-28).
  */
 export type NotifierExecutor = {
   deliver: (to: AgentName, text: string) => boolean
-  stamp: (via: DeliveredVia, ids: readonly number[]) => void
-  emit: (type: string, data: unknown) => void
+  stamp: (to: AgentName, via: DeliveredVia, ids: readonly number[]) => void
 }
 
 export type ConfigRefusal =

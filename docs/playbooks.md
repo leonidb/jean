@@ -37,7 +37,7 @@ The canonical shape, harvested from a work dojo's playbooks (`review`, `reproduc
 - **`## Skills`** — the native (project) skills this playbook composes, and what each provides. **Step 0 of the process loads them** (`Skill(skill="bug-repro")`). Playbooks *reference* skills; they don't contain them.
 - **Out of scope** — explicit boundaries.
 - **Process** — numbered, concrete steps. "Stuck or unsure? Ask sensei." is the standing soft-consult.
-- **Output / human-interaction rules** — where results go (task replies; not Slack/PR directly), who talks to the human (sensei is the only voice on Slack).
+- **Output / human-interaction rules** — where results go (the task; not Slack/PR directly), who talks to the human (sensei is the only voice on Slack).
 - **Git / artifact conventions** — branch naming, "never `git push`", etc. *(Note: push discipline is a playbook convention, never a framework gate — some dojos legitimately push and merge freely.)*
 - **Done / lifecycle** — when the task closes, and the nuances (`waiting` vs `done`, task stays alive across iterations, re-opens on follow-up).
 - **`## Checklist`** — `- [ ]` *verifiable per-task actions*. This is the reliability mechanism: the sensei pastes it verbatim into every dispatch, the worker answers each `[x]` (done + evidence) or `[ ]` (skipped + reason), and the sensei refuses to close the task until each is addressed. Soft prose becomes a structured contract here.
@@ -50,7 +50,7 @@ These three are one loop, and they all hinge on a good `description`:
 
 - **Author** — the `create-playbook` skill should generate the full contract above (especially the `## Skills` references and a matchable description), encoding the conventions so authoring is guided, not from-scratch.
 - **Discover** — `jean playbook list` / `GET /playbooks` is only useful if descriptions crisply say what each playbook is for.
-- **Attach** — at task creation the sensei matches the task to a playbook by its description and sets the `playbook` field; thereafter it loads it (`?include=playbook`) and re-reads it before any state transition.
+- **Attach** — at task creation the sensei matches the task to a playbook by its description and sets the `playbook` field, and a playbook that doesn't exist is refused; thereafter it comes with the task (`get_task`), and the sensei re-reads it before any state transition.
 
 ## Optional flow primitives
 
@@ -65,4 +65,4 @@ Beyond surfacing, the infra may offer **optional, composable lifecycle primitive
 
 ## Authoring
 
-Use the `create-playbook` skill — it operationalizes this contract (the template, the authoring rules, and the human-in-the-loop checklist step). One rule worth repeating: keep the frontmatter `name` equal to the filename, since the sensei attaches by id (the filename) and a mismatch silently attaches nothing.
+Use the `create-playbook` skill — it operationalizes this contract (the template, the authoring rules, and the human-in-the-loop checklist step). One rule worth repeating: keep the frontmatter `name` equal to the filename, since the sensei attaches by id (the filename), and a task with an id that doesn't exist is refused.

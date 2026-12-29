@@ -69,7 +69,7 @@ export type SendCommand = {
   from: AgentName | 'infra' | 'api'
   to: AgentName
   text: string
-  taskId?: string
+  taskId?: number
   attachments?: readonly string[]
 }
 
@@ -109,6 +109,6 @@ export type RouteDecision =
 /** `export const routing: RoutingContract` — src/domain/routing/ (D6). */
 export type RoutingContract = {
   /** taskId names the task's stream; otherwise the target's agent stream. */
-  streamFor: (to: AgentName, taskId?: string) => string
+  streamFor: (to: AgentName, taskId?: number) => string
   decideSend: (cmd: SendCommand, facts: RoutingFacts) => RouteDecision
 }

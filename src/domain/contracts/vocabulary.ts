@@ -10,7 +10,9 @@
  * those logs — never from an observed sample (design §6's derive-from-the-
  * writer rule). Kinds and fields the current system no longer writes are
  * kept and marked historical: a reader that chokes on a shape it used to
- * write is a migration nobody asked for.
+ * write is a migration nobody asked for. The exceptions are a form translated as
+ * the log is read (`events.ts`), since nothing behind that sees it, and a field
+ * that nothing reads any more.
  *
  * ── IDENTITY (design §3, corrected 2026-08-18) ──
  *
@@ -25,7 +27,7 @@
  * file is the shared language they enforce in.
  */
 
-import type { StoredEvent } from '../../es/index.ts'
+import type { StoredEvent, Time } from '../../es/index.ts'
 
 // ── Identity and roles ───────────────────────────────────────────
 
@@ -46,27 +48,25 @@ export const PLAYBOOKS_STREAM = 'playbooks'
 export const MEMORY_STREAM = 'memory'
 
 /** ── THE RECORDING RULE for agent speech (RULED at task 116, from the
- *  2026-08-20 stream audit) ── An untagged `reply` records to the AGENT'S
- *  OWN stream, period. The old inference — file it onto whichever task the
- *  agent happens to hold — is REMOVED, not replaced: the audit showed it
- *  was 100% guesswork (workers never tag), and the guesses were wrong at
- *  scale (a parked task accumulated fifteen unrelated status reports; a
- *  spec task's record ran half probe-chatter). An EXPLICIT `taskId` on a
- *  reply stays honored — deliberate task-scoping is the caller's to
- *  claim, never inferred. `comment` is the durable task-writing verb; no
- *  task in the audited log relied on replies for its record. Bridge
- *  inbound (human speech) NEVER task-files — humans never mean a task
- *  implicitly. Delivery is UNTOUCHED either way: `reply` resolves to the
- *  orchestrator by kind, stream-independent (pinned in resolution's
- *  conformance). */
-export function taskStream(taskId: string): string {
+ *  2026-08-20 stream audit) ── A `send` records to the task it names, and
+ *  otherwise to an AGENT'S stream: the recipient's, or the speaker's when it
+ *  goes to the orchestrator. The task is never inferred from what an agent
+ *  happens to hold: the audit showed that guess to be wrong at scale. What a
+ *  human writes through a bridge NEVER task-files — humans never mean a task
+ *  implicitly. `comment` is the durable task-writing verb. Recipients don't
+ *  depend on the stream. */
+export function taskStream(taskId: number): string {
   return `task-${taskId}`
 }
 export function agentStream(agent: AgentName): string {
   return `agent-${agent}`
 }
-export function taskIdFromStream(stream: string): string | undefined {
-  return stream.startsWith('task-') ? stream.slice(5) : undefined
+/** A TASK'S NUMBER IS A NUMBER (ruled 2026-12-29), here and in every field, and
+ *  its stream is `task-12`, without zeros in front. A stream with anything else
+ *  after `task-` is no task's. */
+export function taskIdFromStream(stream: string): number | undefined {
+  const digits = /^task-(\d+)$/.exec(stream)?.[1]
+  return digits === undefined ? undefined : Number(digits)
 }
 export function agentFromStream(stream: string): AgentName | undefined {
   return stream.startsWith('agent-') ? stream.slice(6) : undefined
@@ -74,11 +74,12 @@ export function agentFromStream(stream: string): AgentName | undefined {
 
 // ── Task vocabulary ──────────────────────────────────────────────
 
-export type TaskStatus = 'todo' | 'assigned' | 'in-progress' | 'waiting' | 'done' | 'cancelled'
+export type TaskStatus = 'todo' | 'in-progress' | 'waiting' | 'done' | 'cancelled'
 
-/** WHO a parked task waits on. Required on entry to `waiting` — a task cannot
- *  be parked on nobody (ruled 2026-08-14). */
-export type BlockedOn = 'sensei' | 'human' | 'external'
+/** WHOM a parked task waits for. Required on entry to `waiting` — a task cannot
+ *  be parked on nobody (ruled 2026-08-14). Events until 2026-12-27 also say
+ *  `sensei`. It is kept and shown as it stands, and no rule looks for it. */
+export type WaitingFor = 'human' | 'external'
 
 // ── Delivery evidence vocabulary ─────────────────────────────────
 
@@ -97,49 +98,65 @@ export type ClearedBy = 'ack' | 'auto-clear'
 // Derived from the writers. Optional fields are optional because real logs
 // hold events without them — not as API looseness.
 
+/** The task is there, in `todo`. Whose it is, a `task-handed` says. */
 export type TaskCreatedData = {
   title: string
   description: string
-  queue: string
+  /** Historical, format 1 only: the agent the task was meant for, or any other
+   *  word (`tasks.ts` has how it is read). */
+  queue?: string
   playbook?: string
   actor?: string
 }
 
+/** The state of a task and, while it waits, whom it waits for, why and until
+ *  when. Written on every change of any of these: when only the park changes,
+ *  `from` and `to` are both `waiting`. */
 export type TaskStatusData = {
   from: TaskStatus
   to: TaskStatus
   actor?: string
   actorRole?: string
-  blockedOn?: BlockedOn
-  blockedNote?: string
-  /** The snooze — demotes the blocker's reminder to a daily cadence until the
-   *  date passes. Absent means none was chosen for THIS transition. */
-  resumeAt?: string
+  waitingFor?: WaitingFor
+  waitingNote?: string
+  /** The time to come back to it: a `task-due` says that it came. Absent means
+   *  none was chosen for THIS transition. */
+  waitingUntil?: Time
 }
 
-/** The explicit blocker-handoff event — LIVE, not historical (census
- *  corrected at task 117's round: the rewrite's handoff surface writes it
- *  via `decideHandoff`, per the contract's own restoration note — the old
- *  system shipped only the fold half, and this kind spent months as a
- *  fold with no writer). `task-status` carrying `blockedOn` is the other,
- *  more common path: a park chooses its blocker; a handoff MOVES it. */
-export type TaskBlockedData = {
-  blockedOn: BlockedOn
-  note?: string
-  actor?: string
-  resumeAt?: string
+/** The time set for a waiting task has come. Written by the supervisor, once
+ *  for each time. It changes nothing about the task. */
+export type TaskDueData = {
+  /** The time that came. If the task is parked again at that moment, it has
+   *  another one by now, which this event doesn't report. */
+  waitingUntil: Time
 }
 
-/** Stack-pop revert; bypasses the forward DAG deliberately. */
-export type TaskRevertedData = {
-  from: TaskStatus
-  to: TaskStatus
-  actor?: string
-}
-
-export type TaskUpdatedData = {
+/** The task's owner, and the only event that sets it: written when the task is
+ *  assigned, handed back, or left with nobody. Not when a parked task waits for
+ *  someone else now: that is a `task-status`. */
+export type TaskHandedData = {
+  /** Who has it now: a worker or the orchestrator. Absent: nobody. */
   agent?: AgentName
+  /** Who had it. Every decision fills it in when somebody had the task; it is
+   *  never taken from a request body. Always absent on a translated event,
+   *  since older events don't say it. */
+  previousAgent?: AgentName
+  /** On a hand-back: the worker's report, finished or not, and what the
+   *  task needs. */
+  note?: string
+  /** Only on a translated event that changed both at once. */
   description?: string
+  actor?: string
+}
+
+/** What the task says: only the fields that changed. None only in a few old
+ *  events that changed nothing. */
+export type TaskUpdatedData = {
+  title?: string
+  description?: string
+  /** `null`: it has no playbook any more. */
+  playbook?: string | null
   actor?: string
 }
 
@@ -151,36 +168,40 @@ export type TaskCommentData = {
 
 /** ── The subscriber pair (A-SUB, ruled 2026-08-18) ── a subscription is a
  *  ROUTING RULE recorded as data: it maps the task's events into the
- *  subscriber's one usual mailbox. Both kinds are HISTORY (resolve to
- *  nobody). `actor` records who caused it — `infra` at the two automatic
- *  moments (creation, reassignment), an agent name for explicit acts. The
- *  taskId is the stream's. */
+ *  subscriber's one usual mailbox. These two are the only events that change
+ *  who is subscribed (ruled 2026-12-27; `tasks.ts` has format 1's exception).
+ *  `actor` records who caused it: `infra` when it is part of creating or
+ *  assigning a task, an agent name when it was asked for. The taskId is the
+ *  stream's. */
 export type TaskSubscribedData = {
   /** The subscriber — always a mailbox-holder (roster agent). */
   agent: AgentName
   actor: string
+  /** Admission flag: set when it was asked for, and then it is the subscriber's
+   *  mail, who would otherwise hear about a task it knows nothing of. Absent
+   *  when Jean wrote it, and in format 1. */
+  queued?: true
 }
 
+/** History: the agent isn't told. */
 export type TaskUnsubscribedData = {
   agent: AgentName
   actor: string
 }
 
-export type ReplyData = {
-  agent: AgentName
-  text: string
-  /** When the human actually sent it (epoch ms) — bridge bursts otherwise
-   *  collapse onto one record-time. */
-  sentAt?: number
-  /** Source surface's own monotonic id, so sequence survives delivery. */
-  sourceId?: string
-}
-
+/** What somebody wrote to an agent: an agent, a human through a bridge, the
+ *  command line, another dojo. */
 export type SendData = {
-  /** The addressee. */
-  agent: AgentName
+  /** The addressee. Absent only on a translated `reply`, which doesn't say who
+   *  held the seat: it goes to the orchestrator. */
+  agent?: AgentName
   from: AgentName | 'infra' | 'api'
   text: string
+  /** When the human actually sent it — bridge bursts otherwise collapse onto one
+   *  record-time. */
+  sentAt?: Time
+  /** Source surface's own monotonic id, so sequence survives delivery. */
+  sourceId?: string
   /** Synchronous adapter handover happened (peers/bridge/triggers). Absent on
    *  queued sends. */
   delivered?: boolean
@@ -244,6 +265,8 @@ export type AckData = {
   cleared?: { eventId: number; deliveredVia?: DeliveredVia }[]
 }
 
+/** Historical: what an agent received is in `activity.jsonl` now
+ *  (`activity.ts`), since nothing is computed from it. */
 export type NudgeData = {
   pendingCount: number
   /** @deprecated historical — pre-transition watchdog. */
@@ -262,12 +285,13 @@ export type PermissionRequestData = {
   input: Record<string, unknown>
 }
 
-/** The parked-task nag. `agent` is deliberately absent from this shape — the
- *  addressee lives in `to`, because data.agent reads as the SPEAKER. */
+/** The daily list. `agent` is deliberately absent from this shape — the
+ *  addressee lives in `to`, because data.agent reads as the SPEAKER. It holds
+ *  the numbers and nothing else: how a task stands is `list_tasks`' answer. */
 export type TaskReminderData = {
-  taskId: string
   to: AgentName | string
-  text: string
+  /** The tasks on the list when it was written. Absent in format 1. */
+  taskIds?: readonly number[]
   /** Admission flag; absent on pre-050 bookkeeping events. */
   queued?: true
 }
@@ -285,7 +309,6 @@ export type GreetData = {
 export type AgentProbeData = {
   agent: AgentName
   quietMinutes: number
-  text: string
   /** WHICH QUESTION (task 132). The two probes are different asks — mid-work
    *  silence, and nothing-held silence — and a recipient that cannot tell
    *  them apart cannot answer either. Optional in the type because the log is
@@ -296,22 +319,20 @@ export type AgentProbeData = {
    *  which has none by construction. Same reason as `nudge`'s recipient
    *  (task 127, law d): a record that cannot say what it was about leaves
    *  the class diagnosable only at a watched terminal. */
-  taskIds?: readonly string[]
+  taskIds?: readonly number[]
   queued?: true
 }
 
-export type AgentDownData = {
-  subject: AgentName
-  to?: AgentName
-  quietMinutes: number
-  text: string
-  queued?: true
-}
-
+/** What the orchestrator hears about a worker that has a task in progress. */
 export type WorkerStatusData = {
   agent: AgentName
+  /** `up-but-stuck` and `down` are one report, and differ in whether the agent
+   *  was connected. `recovered`: a call after an `up-but-stuck`. */
   status: 'down' | 'up-but-stuck' | 'recovered'
-  text: string
+  /** Absent in format 1, and on a `recovered`. */
+  quietMinutes?: number
+  /** The tasks it had in progress. The same. */
+  taskIds?: readonly number[]
   queued?: true
 }
 
@@ -320,7 +341,7 @@ export type TriggerKind = 'agent' | 'headless'
 export type TriggerCreatedData = {
   id: string
   cron?: string
-  at?: string
+  at?: Time
   agent: string
   prompt: string
   actor: string
@@ -366,14 +387,12 @@ export type HeadlessCompletedData = {
   streamPath?: string
 }
 
-export type MemoryScope = 'dojo' | 'user'
-
+/** An older one also has a `scope`, which nothing reads. */
 export type MemoryData = {
   agent: AgentName
   role: AgentRole
   text: string
-  scope: MemoryScope
-  taskId?: string
+  taskId?: number
 }
 
 export type WikiConsolidatedData = {
@@ -385,9 +404,9 @@ export type WikiConsolidatedData = {
   rawFilesProcessed?: number
   anomalies?: string[]
   /** THE ADMISSION FLAG (task 119 — the kind became MAIL mid-history):
-   *  the consolidation summary routes to the orchestrator, whose skill
-   *  surfaces `anomalies` to the human. Absent on every historical record
-   *  (bookkeeping era) so replay resurrects nothing. */
+   *  the consolidation summary routes to the orchestrator, whose message asks
+   *  it to settle the `anomalies` or ask the human. Absent on every historical
+   *  record (bookkeeping era) so replay resurrects nothing. */
   queued?: true
 }
 
@@ -412,29 +431,27 @@ export type PlaybookRemovedData = {
 // ── The kind census ──────────────────────────────────────────────
 
 /**
- * Every kind a real dojo log holds, mapped to its data shape. This is the
- * closed census as of the rewrite (main, at the rewrite decision of 2026-08-18); a NEW kind enters here
+ * Every kind a real dojo log holds once it is read in the current format
+ * (`events.ts`), mapped to its data shape. This is the closed census as of the rewrite (main, at the rewrite decision of 2026-08-18); a NEW kind enters here
  * only together with its resolution declaration (spec §4: "a new kind must
  * declare its resolution before it can be emitted").
  */
 export type KindDataMap = {
   'task-created': TaskCreatedData
   'task-status': TaskStatusData
-  'task-blocked': TaskBlockedData
-  'task-reverted': TaskRevertedData
+  'task-handed': TaskHandedData
   'task-updated': TaskUpdatedData
   'task-comment': TaskCommentData
+  'task-due': TaskDueData
   'task-subscribed': TaskSubscribedData
   'task-unsubscribed': TaskUnsubscribedData
   'task-reminder': TaskReminderData
-  reply: ReplyData
   send: SendData
   register: RegisterData
   disconnect: DisconnectData
   'agent-idle': AgentIdleData
   'agent-probe': AgentProbeData
   greet: GreetData
-  'agent-down': AgentDownData
   'worker-status': WorkerStatusData
   ack: AckData
   nudge: NudgeData
@@ -456,4 +473,4 @@ export type KnownKind = keyof KindDataMap
 
 /** The envelope is the store's (`es/`): { id, ts, type, stream, data }. The
  *  domain speaks StoredEvent; the store engine behind it is infrastructure. */
-export type { StoredEvent }
+export type { StoredEvent, Time }

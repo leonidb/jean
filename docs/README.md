@@ -9,8 +9,8 @@
 ## How it works
 
 - [Guarantees, soft instructions and flexibility](guarantees.md): the approach, what the code guarantees, what the skills instruct and what is left to the agents
-- [Messaging](messaging.md): mailboxes, acknowledging with a code, announcements, replying and commenting
-- [Tasks](tasks.md): statuses, parking and escalation, reminders, and what happens when a task goes quiet
+- [Messaging](messaging.md): mailboxes, acknowledging with a code, announcements, sending and commenting
+- [Tasks](tasks.md): statuses, owners and escalation, the daily list, and what happens when a task goes quiet
 - [Knowledge](knowledge.md): the kinds of memory a dojo keeps, and one search across them
 - [The wiki](wiki.md): memorizing, the nightly librarian, corrections and the weekly sweep
 - [Playbooks](playbooks.md): recipes for a kind of task in a given dojo
@@ -19,6 +19,7 @@
 ## Contributors
 
 - The contracts in [`src/domain/contracts/`](../src/domain/contracts/) are the ground truth for every mechanism: each module's obligations in prose beside its types, with a conformance suite. Where a doc and a contract disagree, the contract is right.
+- [The event log](event-log.md): the format of the events, how it changes, and how older events are read
 - [Decisions](decisions.md): design choices, the alternatives considered, and why they were rejected
 
 ## History

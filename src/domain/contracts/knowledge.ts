@@ -8,12 +8,11 @@
  * ── THE LINE (design §3, drawn exactly) ──
  *
  * DOMAIN: what makes a memory admissible; what a search-document is; how
- * results rank (the PROPERTIES, not the algorithm); what scopes mean; what
- * `empty` promises. ADAPTER: walking the wiki directory, reading files,
- * cursor bookkeeping, logging retrievals. The document-shaping transforms
- * (page text → doc, memories → docs, tasks → docs, channel windows → docs)
- * take typed values and are domain; ONLY the filesystem walk that feeds
- * them is not.
+ * results rank (the PROPERTIES, not the algorithm); what an empty result promises.
+ * ADAPTER: walking the wiki directory, reading files, cursor bookkeeping.
+ * The document-shaping transforms (page text → doc, memories → docs, tasks →
+ * docs, channel windows → docs) take typed values and are domain; ONLY the
+ * filesystem walk that feeds them is not.
  *
  * ── RANKING AS PROPERTIES, not engine pins ──
  *
@@ -21,17 +20,19 @@
  * field-boosted BM25 + capped fuzzy). What the contract holds:
  *  - LOCATION BEATS DENSITY: a hit in a title/description outranks a hit
  *    buried in a body — the page that is ABOUT a topic names it up top.
- *  - `empty: true` means definitively no lexical hit for the query's terms
- *    in the searched scope. All-scope empty is the signal that kills the
- *    grep-the-raw-log reflex, so it must never mask a partial search.
- *  - Scope filters are exact: a narrowed search returns hits from that
- *    source only. An INVALID scope is the caller's error, refused typed —
- *    never a silent widen (returning all-scope hits for a typo'd scope
- *    misleads a caller who meant to narrow).
- *  - `topN` clamps garbage (negative, fractional, NaN) into a sane bound
- *    rather than reaching slice() raw; absent means the default.
- *  - Every hit carries its owning page and description, so a result says
- *    "this lives on page X, which is about Y" without a second lookup.
+ *  - EVERY SEARCH COVERS EVERYTHING: the wiki, the memories not in it yet, every
+ *    task whatever its status, with its comments and the notes of hand-backs, and
+ *    the conversation with the human. So an empty result has one meaning:
+ *    definitively no lexical hit for the query's terms, anywhere. It is the
+ *    signal that kills the grep-the-raw-log reflex, so it must never mask a
+ *    partial search.
+ *  - A RESULT SAYS WHERE TO READ ON: a wiki page the full path of its file, since
+ *    every agent works in a folder of its own, and a task its number as `get_task`
+ *    takes it. A memory and the conversation can be read nowhere else, so the
+ *    result has them whole, with who wrote what and when. Nothing in it is only for
+ *    the ranking: the order says that, the best first.
+ *  - ONLY WHOLE RESULTS. What is beyond `limit`, or doesn't fit into the answer, is
+ *    left out from the end, and `more` says how many.
  *  - COVERAGE AS ORDERING (ruled, task 096): among hits whose matches sit
  *    in the same field tier, matching MORE DISTINCT query terms outranks
  *    matching fewer — and repeating a query term changes nothing (a term's
@@ -40,15 +41,8 @@
  *    direction is noise, not a false "nowhere", and a threshold would be
  *    invented policy — if noise bites in practice, that is a ruling to
  *    seek, not a number to guess.
- *  - A query of ONLY stopwords is `empty` — a question made entirely of
- *    common words has no topical content to find, and `empty` must never
- *    read false for it (breaking this ends searches with a wrong answer).
- *
- * SCOPE POLARITY (ruled, task 096 — the per-field law applied): absence is
- * `null`/`undefined` ONLY. An empty string is a value the caller SENT
- * (`?scope=`) — a malformed choice among named things, refused typed. The
- * same character means "none" for a taskId and "malformed" here; polarity
- * is per-field, never one rule.
+ *  - A query of ONLY stopwords is refused: it has no topical content to find,
+ *    and an empty result would say that the dojo knows nothing about it.
  *
  * DUPLICATE DOCUMENT IDS REFUSE LOUDLY (ruled, task 096): the old engine
  * threw; keeping them silently is the silent-repair class. `buildIndex`
@@ -56,8 +50,8 @@
  *
  * ── MEMORY ADMISSION ──
  *
- * A memory requires an agent, a role, and NON-EMPTY text (trimmed); scope
- * defaults to `dojo`, and only `user` is the other value. The decision
+ * A memory requires an agent, a role, and NON-EMPTY text (trimmed). Agent and
+ * role are the caller's, not fields of `memorize` (`commands.ts`). The decision
  * returns the event data the shell appends — the adapter renames, never
  * judges.
  *
@@ -66,58 +60,49 @@
  * `knowledge.conformance.test.ts`.
  */
 
-import type { AgentRole, MemoryData, MemoryScope } from './vocabulary.ts'
+import type { AgentName, AgentRole, MemoryData, Time } from './vocabulary.ts'
 
-export type SearchSource = 'wiki' | 'memory' | 'task' | 'channel'
-
-/** The CALLER-facing scopes — faithful to the old API (codex pass caught the
- *  conflation): `knowledge` searches the wiki AND unconsolidated memory
- *  together (one question: "is this known?"), `tasks` searches task
- *  comments, `channel` the human conversation. Scope ≠ source: the mapping
- *  is knowledge → {wiki, memory}, tasks → {task}, channel → {channel}. */
-export type SearchScope = 'all' | 'knowledge' | 'tasks' | 'channel'
+/** What a result says of what it found. */
+export type Found =
+  /** `file` is the full path, `description` the page's own. */
+  | { source: 'wiki'; file: string; description: string }
+  | { source: 'task'; taskId: number; title: string }
+  /** `taskId`: the task it came up in. */
+  | { source: 'memory'; time: Time; agent: AgentName; text: string; taskId?: number }
+  /** Some messages in a row, the oldest first. `from` is "human" or an agent's name. */
+  | { source: 'conversation'; messages: readonly { time: Time; from: string; text: string }[] }
 
 export type SearchDoc = {
+  /** For the index alone, never in a result. */
   id: string
-  source: SearchSource
-  /** Owning container shown to the agent (page name, task id, "channel"). */
-  page: string
+  found: Found
   title: string
   description: string
   headings: string
   body: string
 }
 
-export type SearchHit = {
-  id: string
-  source: SearchSource
-  page: string
-  description: string
-  score: number
-  snippet: string
-  matchedTerms: readonly string[]
-}
+/** `snippet`, only for a page and a task: the part of its text where most of the
+ *  words stand together. */
+export type SearchHit = Found & { snippet?: string }
 
 export type SearchResult = {
-  hits: readonly SearchHit[]
-  total: number
-  returned: number
-  /** Definitively nothing for these terms in this scope — never a masked
-   *  partial search. */
-  empty: boolean
+  /** Empty: definitively nothing for these terms — never a masked partial search. */
+  results: readonly SearchHit[]
+  /** How many more there are. Left out if there are none. */
+  more?: number
 }
 
 export type MemoryCommand = {
   agent?: string
   role?: AgentRole
   text?: string
-  scope?: string
-  taskId?: string
+  taskId?: number
 }
 
 export type MemoryDecision = { ok: true; data: MemoryData } | { ok: false; refusal: { kind: 'missing-fields' } }
 
-export type ScopeDecision = { ok: true; scope: SearchScope } | { ok: false; valid: readonly SearchScope[] }
+export type SearchDecision = { ok: true; result: SearchResult } | { ok: false; refusal: { kind: 'only-common-words' } }
 
 /** Opaque index handle — built from docs, queried by search. */
 export type SearchIndex = { readonly __searchIndex: true }
@@ -125,22 +110,21 @@ export type SearchIndex = { readonly __searchIndex: true }
 /** `export const knowledge: KnowledgeContract` — src/domain/knowledge/ (D7). */
 export type KnowledgeContract = {
   admitMemory: (cmd: MemoryCommand) => MemoryDecision
-  /** Absent → 'all'; invalid → typed refusal, never a silent widen. */
-  resolveScope: (scope: string | null | undefined) => ScopeDecision
 
   buildIndex: (
     docs: readonly SearchDoc[],
   ) => { ok: true; index: SearchIndex } | { ok: false; refusal: { kind: 'duplicate-doc-id'; id: string } }
-  search: (index: SearchIndex, query: string, opts: { topN?: number; scope: SearchScope }) => SearchResult
+  /** `limit` as the command takes it (`commands.ts`). */
+  search: (index: SearchIndex, query: string, limit: number) => SearchDecision
 
   // Document shaping — pure transforms of typed inputs (the fs walk that
   // produces `rawPage` inputs is the adapter's).
   parsePage: (raw: string) => { description: string; headings: string; body: string }
-  memoryDocs: (recent: readonly { id: number; text: string; agent?: string; taskId?: string }[]) => SearchDoc[]
-  taskDocs: (
-    tasks: readonly { id: string; title: string; description?: string; comments: readonly string[] }[],
+  memoryDocs: (
+    recent: readonly { id: number; time: Time; agent: AgentName; text: string; taskId?: number }[],
   ) => SearchDoc[]
-  channelDocs: (messages: readonly { who: string; text: string }[], windowSize?: number) => SearchDoc[]
+  taskDocs: (
+    tasks: readonly { id: number; title: string; description?: string; comments: readonly string[] }[],
+  ) => SearchDoc[]
+  channelDocs: (messages: readonly { time: Time; from: string; text: string }[], windowSize?: number) => SearchDoc[]
 }
-
-export type { MemoryScope }

@@ -69,13 +69,13 @@
  * held by `triggers.conformance.test.ts`.
  */
 
-import type { AgentRole, StoredEvent, TriggerCreatedData, TriggerFiredData, TriggerKind } from './vocabulary.ts'
+import type { AgentRole, StoredEvent, Time, TriggerCreatedData, TriggerFiredData, TriggerKind } from './vocabulary.ts'
 
 export type TriggerStatus = 'active' | 'disabled' | 'fired'
 
 /** Exactly one schedule — encoded, not narrated (codex pass): a D5 reader
  *  of `Trigger` gets the invariant from the type. */
-export type TriggerSchedule = { cron: string; at?: never } | { at: string; cron?: never }
+export type TriggerSchedule = { cron: string; at?: never } | { at: Time; cron?: never }
 
 export type Trigger = TriggerSchedule & {
   id: string
@@ -86,8 +86,8 @@ export type Trigger = TriggerSchedule & {
   retries?: number
   status: TriggerStatus
   actor: string
-  createdAt: string
-  lastFiredAt?: string
+  createdAt: Time
+  lastFiredAt?: Time
   metadata?: Record<string, unknown>
 }
 
@@ -123,7 +123,7 @@ export type CreateTriggerCommand = {
   /** Caller-supplied (the shell mints randomness; the CLI may pass one). */
   id: string
   cron?: string
-  at?: string
+  at?: Time
   agent: string
   prompt: string
   kind?: TriggerKind
