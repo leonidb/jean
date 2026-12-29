@@ -74,7 +74,7 @@
  * absence until D-PB lands `src/domain/playbooks/index.ts`).
  */
 
-import type { PlaybookCreatedData, PlaybookRemovedData, PlaybookUpdatedData, StoredEvent } from './vocabulary.ts'
+import type { PlaybookCreatedData, PlaybookRemovedData, PlaybookUpdatedData, StoredEvent, Time } from './vocabulary.ts'
 
 /** The registry entry — the get view returns it whole. */
 export type Playbook = {
@@ -85,8 +85,8 @@ export type Playbook = {
   content: string
   /** The write site's hash of `content` — carried, never recomputed. */
   hash: string
-  createdAt: string
-  updatedAt: string
+  createdAt: Time
+  updatedAt: Time
 }
 
 /** The list view's row — deliberately CONTENT-FREE (the old `/playbooks`
@@ -97,7 +97,7 @@ export type PlaybookSummary = {
   name: string
   description: string
   hash: string
-  updatedAt: string
+  updatedAt: Time
 }
 
 /** The task-include shape — exactly what E2's `enriched.playbook` serves. */

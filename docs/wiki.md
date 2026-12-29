@@ -14,7 +14,7 @@ Agents **memorize** what they learn, and their finished task threads carry the r
 - **The event log is the main way in.** Memories and task threads are appended to the dojo's one append-only log, and the wiki is derived from it; raw sources are the only other input. Writers never contend, a bad consolidation can't lose what an agent recorded, and every wiki commit names the event range it covered.
 - **One writer.** Only the librarian writes the wiki; every other role has `Edit` and `Write` on it denied, and humans don't edit it either. One writer keeps the shape and settles contradictions in one place. A correction is a memory like any other.
 - **Consolidate in batches, search immediately.** Consolidation is a model run over a day's events, costly and better with the whole day's context. Search covers what isn't consolidated yet, so a memory is findable the moment it's recorded.
-- **Built-in mechanisms for what must be consistent, skills for judgment.** A skill may not load, and it competes with everything else in context. Recording a memory is therefore a dedicated tool, and finding what the dojo knows is one search call. What to keep and how a page should read are left to skills.
+- **Built-in mechanisms for what must be consistent, skills for judgment.** A skill may not load, and it competes with everything else in context. Recording a memory and finding what the dojo knows are therefore dedicated tools. What to keep and how a page should read are left to skills.
 - **Deterministic where it can be.** Only the draft and the review run a model. The commit, the cursor and the run's summary event are infrastructure code.
 - **Every loop closes.** What the librarian can't settle reaches the sensei, and the answer comes back as a memory. Staleness is checked on a schedule, not left to whoever happens to notice.
 - **Plain Markdown, navigated by an index.** Pages are files any agent can read, indexed by one-line descriptions rather than embeddings, so the wiki stays inspectable, diffable and versioned in git.
@@ -24,12 +24,12 @@ Agents **memorize** what they learn, and their finished task threads carry the r
 **Memorize.** An agent that learns something worth keeping past the current task calls the `memorize` tool:
 
 ```
-memorize(text="Release builds must run the migration check before tagging.", taskId="042")
+memorize(text="Release builds must run the migration check before tagging.", taskId=42)
 ```
 
 The memory is appended to the log and searchable at once. It is for knowledge that crosses tasks: a convention the human stated, a finding, a gotcha in an external tool. Progress on the current task belongs in a task comment.
 
-A memory exists only if the agent decides to record it, so the way to record it must be in front of the agent in every session. As an MCP tool, `memorize` sits in every session's tool list and its schema carries the instruction; an endpoint described in a skill depended on the skill loading and on the agent noticing it. For the same reason, agents don't write to Claude Code's own memory, which stays outside the log, search and the wiki. The `context` skill says so bluntly, because the harness's instructions load into every session and a skill's may not.
+A memory exists only if the agent decides to record it, so the way to record it must be in front of the agent in every session. As an MCP tool, `memorize` sits in every session's tool list and its schema carries the instruction; an endpoint described in a skill depended on the skill loading and on the agent noticing it. For the same reason, agents don't write to Claude Code's own memory, which stays outside the log, search and the wiki. The `context` skill says so, and every agent is told to load it as soon as it connects.
 
 **Task threads.** When a task moves to `done`, the librarian reads its whole thread on the next run and distills what will matter to other tasks: a finding, a lesson, a decision and its reason. Task threads are where findings already are, so a finding reaches the wiki even when nobody memorized it.
 
@@ -41,7 +41,7 @@ The draft keeps only what will last: a memory that is just task status, or not w
 
 - **One concept per page**: one decision, convention, component or topic, so an update touches one page and a reader opens only what it needs. A page covering two concepts is split.
 - **A `description:` in every page's frontmatter**, one sentence on what the page holds.
-- **`index.md`** lists every page with its description, so a reader picks the one to three pages worth opening without opening the rest. The review rebuilds it on every run.
+- **`index.md`** lists every page with its description, so a reader picks the one to three pages worth opening without opening the rest. The review rebuilds it on every run; until the first one, a new dojo has a short one from `jean dojo init`.
 - **`[[wiki-links]]`** connect pages; **`log.md`** records each run that changed the wiki.
 
 Pages carry no authorship: a page merges memories from many agents, and who recorded what stays in the event log. `.jean/context/` is its own git repository, one commit per run that changes it.
@@ -71,13 +71,13 @@ The page rules hold as far as the models apply them. The pipeline guarantees the
 
 ## Reading
 
-Left to themselves, agents read a wiki inconsistently: they open one page and miss a more relevant one, skip a page on its description, or grep the event log instead. An index alone doesn't fix that, since navigating it takes two reads where grep takes one, and the wiki lacks what isn't consolidated yet. So agents read the wiki through one search call:
+Left to themselves, agents read a wiki inconsistently: they open one page and miss a more relevant one, skip a page on its description, or grep the event log instead. An index alone doesn't fix that, since navigating it takes two reads where grep takes one, and the wiki lacks what isn't consolidated yet. So agents read the wiki through one tool:
 
 ```
-GET /context/search?q=<terms>
+search(query="release process")
 ```
 
-Search is built for the wiki first, and extends past it to the memories not yet consolidated, the tasks and the conversation with the human through the bridge, so a fact is findable the moment it's recorded. Ranking puts the page about a topic first, since it names the topic in its title or description. An empty result is definitive for what was searched, so an agent can stop instead of grepping the log. `index.md` stays the way to browse. [Search](knowledge.md#search) has the scopes and the ranking rules.
+Search is built for the wiki first, and extends past it to the memories not yet consolidated, the tasks and the conversation with the human through the bridge, so a fact is findable the moment it's recorded. Ranking puts the page about a topic first, since it names the topic in its title or description. An empty result is definitive, so an agent can stop instead of grepping the log. `index.md` stays the way to browse. [Search](knowledge.md#search) has the details and the ranking rules.
 
 ## Keeping it true
 
@@ -85,10 +85,10 @@ The librarian revisits a page only when new input arrives, so it settles conflic
 
 ### Corrections
 
-Any agent that finds a page wrong memorizes a correction, prefixed `CORRECTION:`:
+Any agent that finds a page wrong memorizes the correction, and says which page it is about:
 
 ```
-memorize(text="CORRECTION: release-process.md says releases are cut on Fridays. They moved to Tuesdays; see the release checklist in the repo.")
+memorize(text="release-process.md says releases are cut on Fridays. They moved to Tuesdays; see the release checklist in the repo.")
 ```
 
 The draft turns it into an update of the page it names. A correction is a memory rather than an edit because the wiki has one writer and events can't be changed: a wrong memory is fixed by a newer one, and the next run folds in both. A correction made soon after the memory it fixes is read in the same run, so the corrected version is what reaches the wiki.
@@ -99,7 +99,7 @@ A page nobody's work touches can go stale unnoticed, and the librarian can't see
 
 ### Anomalies
 
-The flow into the wiki runs one way, so rather than guess, the draft and the review record **anomalies**, the librarian's questions: what they couldn't settle, such as two pages contradicting each other with no clear winner, a page that has grown into two concepts, or a link to a page that doesn't exist. They travel on the `wiki-consolidated` event to the sensei's mailbox. The sensei settles routine ones itself, a page to split, a link to repoint, a contradiction the evidence already resolves, and brings only real decisions to the human. Either way the answer goes back in as a memory.
+The flow into the wiki runs one way, so rather than guess, the draft and the review record **anomalies**, the librarian's questions: what they couldn't settle, such as two pages contradicting each other with no clear winner, a page that has grown into two concepts, or a link to a page that doesn't exist. They travel on the `wiki-consolidated` event to the sensei's mailbox, and the message says how many there are and what to do with them. The sensei settles routine ones itself, a page to split, a link to repoint, a contradiction the evidence already resolves, and brings only real decisions to the human. Either way the answer goes back in as a memory.
 
 ## Where it lives
 
@@ -119,7 +119,7 @@ The flow into the wiki runs one way, so rather than guess, the draft and the rev
 
 **Triggers**: `consolidate-wiki`, the librarian, nightly, on the model the trigger names (Sonnet as provisioned); `wiki-sweep`, the sensei, weekly.
 
-**Code**: `src/infra/librarian.ts` runs the pipeline; `src/domain/contracts/knowledge.ts` states what search promises, and `src/adapter/surfaces/knowledge.ts` serves it.
+**Code**: `src/infra/librarian.ts` runs the pipeline; `src/domain/contracts/knowledge.ts` states what search promises, and `src/adapter/corpus.ts` reads the pages for it.
 
 ## Lineage
 

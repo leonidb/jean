@@ -15,7 +15,7 @@
  *
  * ── ONE MEMBERSHIP FUNCTION (P2) ──
  *
- * `mailboxOf` is the only membership function. Views, selectors, counts and
+ * `mailboxOf` is the only membership function. Views, selections, counts and
  * observer reads are all derived from it — the contract deliberately gives a
  * second path no seam to exist in. This is structural; the conformance suite
  * additionally checks agreement behaviourally, and the fixture's randomized
@@ -55,33 +55,54 @@
  * how") and enters the log only inside this record; `deliveredVia === undefined`
  * means unknown, never "not delivered".
  *
+ * WHAT DIDN'T CLEAR IS SAID (2026-12-28). The right pairs of a call count,
+ * whatever the others are, and the decision names every id that cleared nothing,
+ * and why. A wrong code is an error: the message is still waiting. An id that isn't
+ * in the mailbox is `missing`, as in a selection, and no error: it was acknowledged
+ * before, or was never the caller's. The state holds only what is pending, so it
+ * can't tell which. A pair without an id or a code is malformed: the shell refuses
+ * the whole call.
+ *
  * ── CODES (P5, §1) ──
  *
  * An ack code is a deterministic function of the event's FULL content —
- * envelope and data — so possession proves the holder fetched the payload:
- * nothing derivable from a summary line (id, sender, first words) may
- * suffice. Stable across restarts and replays. Codes are issued by the fetch
- * view only; the cheap rungs never carry them (P7: an id is knowable from a
- * summary, a code is not). DOCUMENTED ASSUMPTION (090, declined as a pin):
+ * envelope and data — so nothing derivable from a summary line (id, sender,
+ * first words) may suffice. The agent gets it only with the whole message made
+ * from that event (`messages.ts`), so possession proves that it was fetched.
+ * One event is one pair, one message and one code: nothing is ever grouped
+ * (ruled 2026-12-27), so a message doesn't change with what else is unread.
+ * Stable across restarts and replays. Codes are issued by the fetch view only;
+ * the summary never carries them (P7: an id is knowable from a summary, a code
+ * is not). DOCUMENTED ASSUMPTION (090, declined as a pin):
  * the derivation reads the event AS STORED — data key order is part of
  * content, and stability holds because the store's round-trip preserves it;
  * canonicalization would buy nothing while a single store writes the log.
  *
  * ── VIEWS (P7, P10) ──
  *
- * Three rungs over ONE mailbox: counts → summary → fetch; only fetch carries
- * payloads and codes. All reads are pure functions of (state, arguments) —
+ * Two views of ONE mailbox, `summary` and `full`. Only the full one, here a
+ * FETCH, carries payloads and codes. What an agent sees of an event is its
+ * message: the shell puts `messageFor` between this module and the agent, for the
+ * summary too. All reads are pure functions of (state, arguments) —
  * they mutate nothing (P7: progress is only by acknowledgement) and cache
  * nothing (P10: every answer is derived from the state passed in; a second
- * source for "what is mine" is the 059 class). `groupOf` is the ONE
- * classification both the summary and the from/type selectors share, so the
- * key an agent reads off a summary is the key selection accepts.
+ * source for "what is mine" is the 059 class).
+ *
+ * A FETCH HAS THE BLOCKING MAIL FIRST, then the rest, each in log order (ruled
+ * 2026-12-27), and the summary has the same order. If not all of it fits into one
+ * answer, the shell leaves out whole messages from the end and says how many, so
+ * what a human wrote is never what is missing while anything else is there.
+ *
+ * NO KIND OF EVENT AND NO GROUP in the summary: an agent doesn't know the kinds,
+ * and Jean's sentence says which messages are the human's. That sentence is never
+ * cut, only somebody else's words, so an agent that read the summary knows what
+ * each message is about.
  *
  * What the types cannot enforce, and what does: that codes really are
  * content-derived, that historical acks fold as described, that authorization
- * refuses a non-recipient, and that the views agree with `mailboxOf` — all
- * held by `mailbox.conformance.test.ts`; the randomized replay runs hold the
- * rest.
+ * refuses a non-recipient, that the views agree with `mailboxOf`, and that both
+ * have the blocking mail first — all held by `mailbox.conformance.test.ts`;
+ * the randomized replay runs hold the rest.
  */
 
 import type { AgentName, AgentRole, DeliveredVia, StoredEvent } from './vocabulary.ts'
@@ -100,19 +121,24 @@ export type RecipientsOf = (event: StoredEvent) => readonly AgentName[]
 /** The injected authorship fact for classification (ruled, task 090 —
  *  D2's local sender heuristic had already drifted from `resolution.authorOf`
  *  on a kind it never expected to meet). The caller composes it from THE ONE
- *  authorship source, restricted to the SPEECH kinds — `reply`, `send`,
- *  `task-comment`, `memory`: `(e) => SPEECH.has(e.type) ? resolution.authorOf(e)
+ *  authorship source, restricted to the SPEECH kinds — `send`, `task-comment`,
+ *  `memory`: `(e) => SPEECH.has(e.type) ? resolution.authorOf(e)
  *  : undefined`. The restriction is part of the composition and lives with
  *  it: a lifecycle change by a human (a task-status with a user actor) is an
- *  act, not speech, and must not jump the queue as "a human is waiting". */
+ *  act, not speech, and must not jump the queue as the human's mail. */
 export type SenderOf = (event: StoredEvent) => AgentName | undefined
 
-/** The classification facts every view consumes — two injected functions,
- *  no local heuristics behind them. */
+/** The facts every view consumes — injected functions, no local heuristics
+ *  behind them. */
 export type ViewFacts = {
   roleOf: (name: AgentName) => AgentRole | undefined
   senderOf: SenderOf
+  /** The words of the event's message for this reader (`messages.ts`). */
+  wordsOf: (event: StoredEvent) => Words
 }
+
+/** Jean's sentence and somebody else's words, kept apart as in the message. */
+export type Words = { text: string; quote?: string }
 
 /** Opaque — constructed by `initial()`, evolved by `fold`, read through the
  *  contract's functions only. Its internals are the implementation's. */
@@ -122,7 +148,8 @@ export type MailboxState = { readonly __mailboxState: true }
 
 export type AckCode = string
 
-/** One requested clearing: the event and the code proving it was fetched. */
+/** One requested clearing: the event and the code proving it was fetched. The
+ *  tool calls them `messages`, the `ack` event `pairs`. */
 export type AckPair = { id: number; code: AckCode }
 
 // ── The ack decision ─────────────────────────────────────────────
@@ -138,7 +165,7 @@ export type ClearedPair = {
  * The data of the single `ack` event the shell appends for this decision.
  * Extends the historical shape additively (vocabulary `AckData`): old folds
  * read `eventIds` and still clear correctly during a fallback window; new
- * folds read `caller` + `pairs` and clear per-pair.
+ * folds read `caller` + `cleared` and clear per-pair.
  */
 export type AckRecordData = {
   /** The cleared events' ids — the historical field, kept so the OLD fold
@@ -156,55 +183,53 @@ export type AckRecordData = {
   cleared: ClearedPair[]
 }
 
+/** An id that cleared nothing, for the answer only: the fold never reads it. */
+export type NotCleared = { eventId: number; why: 'wrong-code' | 'missing' }
+
 export type AckDecision = {
   next: MailboxState
   /** The caller's pairs this decision cleared — every entry names the caller
    *  implicitly; no other agent's pair can appear here (§2). */
   cleared: readonly ClearedPair[]
-  /** Append exactly this, once. Empty `cleared` still returns a record —
-   *  whether to append a no-op ack is the adapter's call, stated there. */
+  /** Each id once, and none that another pair of the same call cleared. */
+  notCleared: readonly NotCleared[]
+  /** Append exactly this, once. It is appended even if nothing cleared, since its
+   *  pairs stand nowhere else. */
   record: AckRecordData
 }
 
 // ── Views ────────────────────────────────────────────────────────
 
-/** The one classification the summary and the from/type selectors share.
- *  Blocking = a human is waiting (sender resolves to role 'user'); grouped by
- *  sender. Everything else queues, grouped by type. */
-export type InboxGroup = { kind: 'blocking'; from: AgentName } | { kind: 'queued'; type: string }
-
+/** For the announcement, the inbox line and the answer to `ack`, not a view. */
 export type MailboxCounts = {
+  /** From the human: the sender resolves to role 'user'. */
   blocking: number
-  queued: number
   total: number
 }
 
 export type SummaryLine = {
   id: number
-  group: InboxGroup
+  /** Who wrote it. Undefined if nobody did, as with a changed status. */
   from: AgentName | undefined
-  /** First line of the payload — enough to triage, not enough to derive a
-   *  code from. */
-  preview: string
+  /** Jean's sentence, whole. */
+  text: string
+  /** The quote on one line, a run of spaces and line breaks as one space, and if
+   *  that has more than 80 characters, the first 80 and "…": enough to triage, not
+   *  enough to derive a code from. */
+  quote?: string
   ageMs: number
 }
 
-/** Fetch is the only rung carrying payloads and codes (P5/P7). */
+/** Fetch is the only view carrying payloads and codes (P5/P7). */
 export type FetchedEvent = { event: StoredEvent; code: AckCode }
 
-/** Exactly one selector. The union names the three forms; structural typing
- *  cannot forbid an object carrying extra keys, so the at-most-one rule is
- *  the ADAPTER's grammar guarantee — implementations may assume exactly one
- *  variant and read them in the order ids, from, type if handed a malformed
- *  value. Selection happens INSIDE the reader's mailbox: an id outside it is
- *  a miss, never a disclosure. */
-export type Selector = { ids: readonly number[] } | { from: AgentName } | { type: string }
-
+/** A fetch of certain ids. Selection happens INSIDE the reader's mailbox: an id
+ *  outside it is a miss, never a disclosure. */
 export type Selection = {
   events: readonly FetchedEvent[]
-  /** Always present on an ids selection, even when empty — "all found" and
-   *  "silently dropped" must not be the same response. Absent otherwise. */
-  missing?: readonly number[]
+  /** Always present, even when empty — "all found" and "silently dropped" must
+   *  not be the same response. */
+  missing: readonly number[]
 }
 
 // ── The contract ─────────────────────────────────────────────────
@@ -229,24 +254,22 @@ export type MailboxContract = {
   /** Deterministic over the event's full content; stable across restarts. */
   codeFor: (event: StoredEvent) => AckCode
 
-  /** The shared classification (summary grouping AND selector keys). */
-  groupOf: (event: StoredEvent, facts: ViewFacts) => InboxGroup
-
   countsFor: (state: MailboxState, agent: AgentName, facts: ViewFacts) => MailboxCounts
 
+  /** The whole mailbox, blocking mail first. */
   summaryFor: (state: MailboxState, agent: AgentName, facts: ViewFacts, now: number) => readonly SummaryLine[]
 
-  /** The whole mailbox with codes; `select` narrows by one selector. */
-  fetchFor: (state: MailboxState, agent: AgentName) => readonly FetchedEvent[]
+  /** The whole mailbox with codes, in the same order; `select` narrows it to some
+   *  ids and keeps that order. */
+  fetchFor: (state: MailboxState, agent: AgentName, facts: ViewFacts) => readonly FetchedEvent[]
 
-  select: (state: MailboxState, agent: AgentName, selector: Selector, facts: ViewFacts) => Selection
+  select: (state: MailboxState, agent: AgentName, ids: readonly number[], facts: ViewFacts) => Selection
 
   /**
    * The clearing decision (P5, P6, §2). A pair clears iff the caller's own
-   * pair exists AND the code matches the event — fail-soft per pair: a wrong
-   * code, an unknown id, an already-cleared or never-held pair clears
-   * nothing and is not an error. `deliveredVia` is the shell's evidence,
-   * consulted only to embed marks into the record.
+   * pair exists AND the code matches the event. Any other pair clears nothing,
+   * stands in `notCleared`, and doesn't stop the rest. `deliveredVia` is the
+   * shell's evidence, consulted only to embed marks into the record.
    */
   applyAck: (
     state: MailboxState,
@@ -254,16 +277,4 @@ export type MailboxContract = {
     pairs: readonly AckPair[],
     deliveredVia: (eventId: number) => DeliveredVia | undefined,
   ) => AckDecision
-
-  /** Idempotent answer: of the requested ids, how many are NOT currently
-   *  held by the caller. Two racing ackers of one pair both read success —
-   *  which one did the clearing is a distinction nobody needs. DOCUMENTED
-   *  LIMIT (blessed, task 083): an id whose event has fully cleared — or
-   *  never existed — also counts, because the state is bounded by PENDING,
-   *  not by the log; distinguishing cleared-long-ago from never-held needs
-   *  the log, and attribution questions are answered there, not here. The
-   *  live path is unaffected: a non-recipient acking a PENDING event of
-   *  someone else's still reads 0 (its pair never existed while the entry
-   *  does), which is what the authorization test pins. */
-  acknowledgedCount: (stateAfter: MailboxState, caller: AgentName, requestedIds: readonly number[]) => number
 }

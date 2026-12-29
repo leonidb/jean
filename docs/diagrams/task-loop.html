@@ -42,67 +42,67 @@
   .title { fill: var(--ink); font-weight: 650; font-size: 22px; }
   .lede { fill: var(--muted); font-size: 15px; }
 </style>
-<svg viewBox="0 0 1280 640" role="img" aria-label="The sensei assigns a task, and the worker holds it in progress. If the worker has been quiet for 30 minutes with no unacknowledged mail, the server checks on it and names the task: still on task 12? If the worker answers that it is still working, the task stays in progress. If it answers that it is blocked, the task waits, parked on whoever owes the next step. If it does not answer and stays quiet five more minutes, the sensei is told the worker is up but stuck. A worker can park its own task on the sensei at any time; the sensei parks a task on whoever owes it, and reminders go to the sensei. When the work is done the sensei hears it and closes the task.">
+<svg viewBox="0 0 1280 640" role="img" aria-label="The sensei gives a task, and the worker has it in progress. If the worker has been quiet for 30 minutes, the server checks on it and names the task: still working on task 12? If the worker answers that it is still working, or asks its question again, the task stays in progress. If it does not answer and stays quiet five more minutes, the sensei is told that the worker made no call for 35 minutes. The worker hands its task back at any time, finished or stuck, or as its answer to the check. The task stays in progress, now with the sensei, who closes it, gives it to an agent, or parks it higher, and is asked about it after 10 quiet minutes.">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--flow)"/></marker>
   </defs>
 
   <text class="title" x="56" y="64">A worker's task, and the check that keeps it from being forgotten</text>
-  <text class="lede" x="56" y="92">If the worker holding a task goes quiet, the server checks on it and names the task.</text>
+  <text class="lede" x="56" y="92">If the worker that has a task goes quiet, the server checks on it and names the task.</text>
 
   <!-- top row: assigned, held, done -->
   <rect class="node actor" x="56" y="170" width="220" height="72" rx="10"/>
   <text class="name" x="166" y="200">Sensei</text>
-  <text class="sub" x="166" y="220">assigns a task</text>
+  <text class="sub" x="166" y="220">gives a task</text>
 
   <rect class="node core" x="500" y="170" width="260" height="72" rx="10"/>
   <text class="name" x="630" y="200">In progress</text>
-  <text class="sub" x="630" y="220">the worker holds it</text>
+  <text class="sub" x="630" y="220">the worker has it</text>
 
   <rect class="node" x="964" y="170" width="260" height="72" rx="10"/>
   <text class="name" x="1094" y="200">Done</text>
-  <text class="sub" x="1094" y="220">the sensei hears it and closes it</text>
+  <text class="sub" x="1094" y="220">nobody has it any more</text>
 
   <!-- bottom row: what the check can lead to -->
   <rect class="node actor" x="56" y="390" width="220" height="72" rx="10"/>
   <text class="name" x="166" y="420">Sensei is told</text>
-  <text class="say" x="166" y="441">“up but stuck”</text>
+  <text class="say" x="166" y="441">“no call for 35 minutes”</text>
 
   <rect class="node core" x="500" y="390" width="260" height="72" rx="10"/>
   <text class="name" x="630" y="420">30-minute check</text>
-  <text class="say" x="630" y="441">“Still on task 12?”</text>
+  <text class="say" x="630" y="441">“Still working on task 12?”</text>
 
   <rect class="node" x="964" y="390" width="260" height="72" rx="10"/>
-  <text class="name" x="1094" y="420">Waiting</text>
-  <text class="sub" x="1094" y="440">parked on who owes the next step</text>
+  <text class="name" x="1094" y="420">In progress</text>
+  <text class="sub" x="1094" y="440">the sensei has it</text>
 
-  <!-- assign, finish -->
+  <!-- give, close -->
   <path class="flow" d="M278 206H497" marker-end="url(#a)"/>
-  <path class="flow" d="M762 200H961" marker-end="url(#a)"/>
-  <text class="label" x="862" y="190">finished</text>
+  <path class="flow" d="M1094 388V245" marker-end="url(#a)"/>
+  <text class="label" x="1106" y="317" style="text-anchor:start">the sensei closes it</text>
 
   <!-- the check and the answers -->
   <path class="flow" d="M570 244V387" marker-end="url(#a)"/>
-  <text class="label" x="558" y="308" style="text-anchor:end">quiet 30 minutes,</text>
-  <text class="label" x="558" y="326" style="text-anchor:end">no unacknowledged mail</text>
+  <text class="label" x="558" y="317" style="text-anchor:end">quiet 30 minutes</text>
   <path class="flow" d="M690 388V245" marker-end="url(#a)"/>
-  <text class="label" x="678" y="317" style="text-anchor:end">still working</text>
+  <text class="label" x="678" y="308" style="text-anchor:end">still working,</text>
+  <text class="label" x="678" y="326" style="text-anchor:end">or asks again</text>
   <path class="flow" d="M762 432H961" marker-end="url(#a)"/>
-  <text class="label" x="862" y="454">blocked</text>
+  <text class="label" x="862" y="454">finished or stuck</text>
   <path class="flow quiet" d="M498 426H279" marker-end="url(#a)"/>
   <text class="label" x="388" y="416">no answer</text>
   <text class="label" x="388" y="446">quiet 5 more minutes</text>
 
-  <!-- the worker parks it itself, any time -->
-  <path class="flow" d="M762 226H862V404H961" marker-end="url(#a)"/>
-  <text class="label" x="874" y="308" style="text-anchor:start">the worker parks it</text>
-  <text class="label" x="874" y="326" style="text-anchor:start">on the sensei, any time</text>
+  <!-- the worker hands it back itself, any time -->
+  <path class="flow" d="M762 206H862V404H961" marker-end="url(#a)"/>
+  <text class="label" x="874" y="308" style="text-anchor:start">the worker hands it back,</text>
+  <text class="label" x="874" y="326" style="text-anchor:start">finished or stuck, any time</text>
 
-  <!-- what waiting means -->
+  <!-- what else the sensei can do with it -->
   <path class="soft" d="M1094 464V488"/>
-  <text class="label" x="1094" y="508">the sensei parks it on whoever owes it</text>
-  <text class="label" x="1094" y="527">reminders go to the sensei</text>
+  <text class="label" x="1094" y="508">or gives it to an agent, or parks it higher</text>
+  <text class="label" x="1094" y="527">asked about it after 10 quiet minutes</text>
 
-  <text class="label" x="56" y="596" style="text-anchor:start">Finished or parked, the task goes back to the sensei. A worker can park its own task on the sensei; only the sensei closes a task.</text>
+  <text class="label" x="56" y="596" style="text-anchor:start">A worker with a question asks and keeps its task. Finished or stuck, it hands the task back. Only the sensei closes a task.</text>
 </svg>
 </html>

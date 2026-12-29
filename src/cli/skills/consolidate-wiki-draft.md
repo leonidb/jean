@@ -103,7 +103,7 @@ cat .jean/history.jsonl | jq -c 'select(.type == "memory" and .id > <lastEventId
 cat .jean/history.jsonl | jq -c 'select(.type == "task-status" and .id > <lastEventId> and .data.to == "done")'
 # For each, fetch full task with comments
 PORT=$(cat .jean/infra.port)
-curl -s "http://127.0.0.1:$PORT/tasks/<id>?include=comments,messages,playbook"
+curl -s "http://127.0.0.1:$PORT/tasks/<id>?messages=true"
 ```
 
 Distill ONLY tasks with durable cross-task knowledge — refactor lessons, decisions, investigations. Routine fixes (typo, bump) drop.

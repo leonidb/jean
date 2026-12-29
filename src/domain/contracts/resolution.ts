@@ -11,29 +11,26 @@
  *
  * The normative table is spec §4. In this contract's terms:
  *
- *   send (named agent)                        → data.agent
- *   reply from a worker                       → orchestrator
- *   reply from a human (user role)            → orchestrator
- *   task created / status / comment / etc.    → everyone involved with the
- *                                               task, minus the author —
- *                                               and "involved" is DEFINED as
- *                                               the task's SUBSCRIBERS
- *                                               (A-SUB, ruled 2026-08-18;
- *                                               authorial intent: §4's row
- *                                               was written meaning a
- *                                               participant set — this is
- *                                               the row's meaning getting
- *                                               its mechanism, not a new
- *                                               idea layered on)
- *   task-subscribed / task-unsubscribed       → nobody — history (routing-
- *                                               rule changes; the effect
- *                                               shows in future routing)
- *   task-reminder                             → orchestrator
+ *   send                                      → data.agent. A translated one
+ *                                               has none (`events.ts`): the
+ *                                               orchestrator
+ *   task-created / task-handed /              → the task's SUBSCRIBERS, minus
+ *     task-status / task-updated /              the author. That is what §4's
+ *     task-comment                              "everyone involved" means
+ *                                               (A-SUB, ruled 2026-08-18). One
+ *                                               rule for all five: a creation
+ *                                               reaches the orchestrator since
+ *                                               it is subscribed first
+ *   task-subscribed (queued only)             → data.agent. Queued when it was
+ *                                               asked for, not when it is part
+ *                                               of creating or assigning
+ *   task-unsubscribed                         → nobody — history
+ *   task-reminder / task-due                  → orchestrator
  *   trigger-fired targeting X                 → X (agent triggers; headless
  *                                               runs spawn, nothing to mail)
  *   agent-probe (idle-liveness ping)          → the pinged worker
- *   greet (a self-directed seat connected     → data.agent — THE GREET IS
- *     to a quiet dojo; task 133)                ORDINARY MAIL. It is not a
+ *   greet (queued only; a sensei that         → data.agent — THE GREET IS
+ *     connects)                                 ORDINARY MAIL. It is not a
  *                                               second push path: it enters
  *                                               its recipient's mailbox and
  *                                               is announced, repeated and
@@ -44,7 +41,7 @@
  *                                               `deliver` with no mailbox
  *                                               entry — the defect shape
  *                                               task 053 exists to catch.
- *   agent-down / worker-status                → orchestrator
+ *   worker-status                             → orchestrator
  *   register (queued only) / disconnect       → orchestrator, MINUS THE
  *     (task 139; ruled: the two halves of       SUBJECT — an agent is never
  *     a pair resolve alike)                     told of its own arrival or
@@ -60,15 +57,12 @@
  *                                               one; without the row's own
  *                                               minus, the orchestrator's
  *                                               register would be in its
- *                                               mailbox when the greet is
- *                                               minted, and no seat would
- *                                               ever be greeted again — and
+ *                                               mailbox beside the greet,
+ *                                               which says the same — and
  *                                               its own disconnect would be
  *                                               its next session's first
  *                                               ack (the noise task 050
- *                                               flagged; the greet now
- *                                               carries the "you restarted"
- *                                               fact). The subject test is
+ *                                               flagged). The subject test is
  *                                               by SEAT (subject ≠ the
  *                                               recorded orchestrator), not
  *                                               by role. The register half
@@ -92,8 +86,8 @@
  *                                               shrinks) — so it never grew
  *                                               one.
  *   wiki-consolidated                         → orchestrator (queued only —
- *                                               the skill surfaces its
- *                                               anomalies to the human;
+ *                                               the message asks it to settle
+ *                                               the anomalies or ask the human;
  *                                               repinned at task 119)
  *   ack / nudge / agent-idle / memory /
  *     start / permission-request /
@@ -112,9 +106,10 @@
  * class P4 abolishes).
  *
  * THE ADMISSION FLAG (surfaced at A6's composition round, task 102): seven
- * kinds — `send`, `task-reminder`, `agent-probe`, `agent-down`,
- * `worker-status`, (since task 119) `wiki-consolidated`, and (since task
- * 139) `register` — became MAIL mid-history; their shapes carry
+ * kinds — `send`, `task-reminder`, `agent-probe`, `worker-status`, (since task
+ * 119) `wiki-consolidated`, (since task 139) `register`, and (since format 2)
+ * `task-subscribed` — became MAIL mid-history, and `greet` has the flag since it
+ * exists; their shapes carry
  * `queued?: true`, the vocabulary's admission flag ("the write site
  * decides, the fold applies"). WITHOUT the flag they resolve to NOBODY:
  * a bookkeeping-era record, a send handed over synchronously
@@ -123,7 +118,7 @@
  * first real-log replay would otherwise resurrect months of handled mail
  * as pending. Admission is part of the DECLARED RESOLUTION — the one
  * membership source — never a second check beside it (P2). Kinds that
- * were always mail (`reply`, the task family) carry no flag: their
+ * were always mail (the rest of the task family) carry no flag: their
  * historical pairs are cleared by the log's own ack records.
  *
  * What the type system cannot enforce here, and what does: that an
@@ -142,23 +137,20 @@ import type { AgentName, StoredEvent } from './vocabulary.ts'
  * (an offline recipient still receives mail — spec P3).
  *
  * `roleOf` was here and is REMOVED (ruled at D1's report, 2026-08-18): no §4
- * resolution consults a sender's role — worker and human replies alike go to
- * the orchestrator. A shape earns its keep only if a caller uses it as
+ * resolution consults a sender's role. A shape earns its keep only if a caller uses it as
  * designed (design §6); a module that someday needs role facts asks for them
  * then, in its own contract.
  */
 export type ResolutionContext = {
   /** The orchestrator's name, if the dojo has one registered in its record.
-   *  Consumed by the orchestrator-addressed kinds (reply, reminders,
-   *  supervision) — NOT by the task row, which reads subscriptions only
-   *  (ruled: no hardcoded orchestrator rule survives in the table). */
+   *  Consumed by the orchestrator-addressed kinds (reminders, supervision, a
+   *  `send` without an addressee). A task's events read subscriptions only
+   *  (ruled: no hardcoded orchestrator rule there). */
   orchestrator: AgentName | undefined
   /** The task's subscribers, from the tasks fold — the DEFINITION of
-   *  "involved" for the task row (A-SUB). Includes the automatic
-   *  subscriptions (creation → roster owner + orchestrator; reassignment →
-   *  new owner) whether written explicitly or derived from an old log by
-   *  the migration reading. */
-  subscribersOf: (taskId: string) => readonly AgentName[]
+   *  "involved" for the task row (A-SUB). As of the event, with the event itself
+   *  folded: format 1's creation still subscribes by itself. */
+  subscribersOf: (taskId: number) => readonly AgentName[]
 }
 
 /** Recipients of one event — possibly several, possibly none. Author never
@@ -166,8 +158,10 @@ export type ResolutionContext = {
  *  permanent and older/newer writers must not break the fold. */
 export type ResolveRecipients = (event: StoredEvent, ctx: ResolutionContext) => readonly AgentName[]
 
-/** The author of an event — the agent that produced it, when one did.
- *  Machine-produced events (infra's own emissions) have no author. */
+/** The author of an event — the agent that produced it, when one did. Not whom
+ *  it is about or for: `agent` is the speaker of a comment and a memory, and of
+ *  nothing else. Machine-produced events (infra's own emissions) have no author,
+ *  and neither has one by a reserved name (`agents.ts`). */
 export type AuthorOf = (event: StoredEvent) => AgentName | undefined
 
 /** The module's public surface. One implementation object, typed by this

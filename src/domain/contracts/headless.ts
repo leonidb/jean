@@ -76,8 +76,8 @@
  * RULED here (the 108 brief asked): NEITHER this module NOR knowledge
  * grows a fold for it. The event is a recorded fact — its shape is the
  * vocabulary's (`WikiConsolidatedData`), its resolution is the table's
- * (MAIL to the orchestrator since task 119, admission-gated — the skill
- * surfaces its anomalies to the human). The write surface is a thin
+ * (MAIL to the orchestrator since task 119, admission-gated — the message
+ * asks it to settle the anomalies or ask the human). The write surface is a thin
  * adapter route appending a census shape — E4-HL wires it; a fold with
  * no reader would be shape without a keeper.
  *

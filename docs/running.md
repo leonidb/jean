@@ -90,15 +90,15 @@ that nothing appears without you having typed it. Either way you end with a
 7. **Ask the sensei for something.** In its terminal:
    > Give the worker a task: introduce itself and report back.
 
-   The sensei creates a task and sends it to the worker. Watch the worker's terminal pick it up, do it, and reply — then check back with the sensei, which has the result.
+   The sensei creates a task and sends it to the worker. Watch the worker's terminal pick it up, do it, and hand it back — then check back with the sensei, which has the result.
 
 8. **Read the record back**, from any terminal in the dojo:
    ```
    jean board
    jean task log <id>
    ```
-   `board` shows the task; `task log` shows what happened, in order — created, sent, replied.
+   `board` shows the task; `task log` shows what happened, in order — created, assigned, handed back.
 
 When you're done, `Ctrl-D` exits each Claude Code session, and `jean infra stop` shuts down the infrastructure.
 
-Next: [Messaging](messaging.md), for what carried that task to the worker and the reply back.
+Next: [Messaging](messaging.md), for what carried that task to the worker and the result back.

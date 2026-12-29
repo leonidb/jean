@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { agentLaunchEnv } from './agent-env.ts'
 
-const AGENT = { name: 'w1', role: 'worker', dojoRoot: '/d', agentDir: '/d/w1' }
+const AGENT = { name: 'w1', role: 'worker', dojoRoot: '/d' }
 const MARKERS = {
   CLAUDE_JOB_DIR: '/tmp/cc-jobs/x',
   CLAUDE_BG_BACKEND: 'daemon',
@@ -35,7 +35,7 @@ describe('agentLaunchEnv', () => {
 
   test('sets the agent identity over inherited JEAN_*', () => {
     const env = agentLaunchEnv({ JEAN_AGENT: 'other', JEAN_DOJO: '/elsewhere' }, AGENT)
-    expect(env).toMatchObject({ JEAN_AGENT: 'w1', JEAN_ROLE: 'worker', JEAN_DOJO: '/d', JEAN_AGENT_DIR: '/d/w1/.jean' })
+    expect(env).toMatchObject({ JEAN_AGENT: 'w1', JEAN_ROLE: 'worker', JEAN_DOJO: '/d' })
   })
 })
 

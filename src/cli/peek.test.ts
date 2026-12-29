@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
+import { FORMAT } from '../domain/contracts/events.ts'
 import type { StoredEvent } from '../es/index.ts'
 import { peekDojo, readCursor, writeCursor } from './peek.ts'
 
@@ -49,36 +50,26 @@ describe('peekDojo', () => {
     const target = makeDojo(tmp, 'idle-roster', events)
     const result = await peekDojo(target)
     expect(result.agents.sort()).toEqual(['quiet-worker', 'sensei'])
-    // And the report about it is significant enough to surface by default —
-    // under its current name, which a dojo switched this week now writes.
-    expect(result.events.map((e) => e.type)).toContain('agent-down')
+    // And the report about it is significant enough to surface by default, under
+    // the name it has now.
+    expect(result.events.map((e) => e.type)).toContain('worker-status')
   })
 
-  test('a log written by an OLDER dojo still projects — legacy status names and retired kinds', async () => {
-    // This command's whole purpose is reading a dojo you are not running, and
-    // the dojos most worth peeking at are the ones that have been up longest.
-    // Their logs hold names this system stopped writing months ago: `inbox`,
-    // `active`, `blocked`, `review`, and the `task-blocked` kind. A fold that
-    // chokes on them reports an empty board for a busy dojo.
+  test('a log written by an older Jean gives the board of today', async () => {
     const events = [
-      ev(1, 'agent-sensei', 'register', { agent: 'sensei', role: 'sensei', idle: false }),
-      ev(2, 'task-001', 'task-created', { title: 'old shapes', description: '', queue: 'worker-a', actor: 'sensei' }),
-      ev(3, 'task-001', 'task-status', { from: 'inbox', to: 'active', actor: 'sensei' }),
-      ev(4, 'task-001', 'task-status', { from: 'active', to: 'blocked', actor: 'worker-a' }),
-      ev(5, 'task-002', 'task-created', { title: 'in review', description: '', queue: 'worker-a', actor: 'sensei' }),
-      ev(6, 'task-002', 'task-status', { from: 'inbox', to: 'review', actor: 'sensei' }),
-      ev(7, 'task-002', 'task-blocked', { blockedOn: 'human', note: 'the retired kind', actor: 'sensei' }),
+      ev(1, 'agent-sensei', 'register', { agent: 'sensei', role: 'sensei' }),
+      ev(2, 'agent-builder', 'register', { agent: 'builder', role: 'worker' }),
+      ev(3, 'task-001', 'task-created', { title: 'Old', description: '', queue: 'builder', actor: 'sensei' }),
+      ev(4, 'task-001', 'task-status', { from: 'todo', to: 'assigned', actor: 'sensei' }),
+      ev(5, 'task-002', 'task-created', { title: 'Parked', description: '', queue: 'someday', actor: 'sensei' }),
+      ev(6, 'task-002', 'task-status', { from: 'todo', to: 'waiting', blockedOn: 'external', actor: 'sensei' }),
+      ev(7, 'task-002', 'task-blocked', { blockedOn: 'human', note: 'Which one?', actor: 'sensei' }),
     ]
-    const target = makeDojo(tmp, 'ancient', events)
-    const result = await peekDojo(target)
-
-    // Both legacy parked names land on today's `waiting` rather than on
-    // nothing — the migration the fold carries permanently, because a log is
-    // forever and a reader that rejects its own old writing is a migration
-    // nobody asked for.
-    expect(result.board.tasks.map((t) => `${t.id}:${t.status}`).sort()).toEqual(['001:waiting', '002:waiting'])
-    // And the retired kind still sets the blocker it carried.
-    expect(result.board.tasks.find((t) => t.id === '002')?.blockedOn).toBe('human')
+    const { board } = await peekDojo(makeDojo(tmp, 'older', events))
+    expect(board.tasks).toMatchObject([
+      { id: 1, status: 'todo', owner: 'builder' },
+      { id: 2, status: 'waiting', waitingFor: 'human', waitingNote: 'Which one?' },
+    ])
   })
 
   test('projects the board from history events', async () => {
@@ -92,7 +83,7 @@ describe('peekDojo', () => {
     const result = await peekDojo(dojo)
     expect(result.target.identity).toBe('target')
     expect(result.board.tasks).toHaveLength(2)
-    expect(result.board.tasks.find((t) => t.id === '001')?.status).toBe('in-progress')
+    expect(result.board.tasks.find((t) => t.id === 1)?.status).toBe('in-progress')
     expect(result.cursor.lastEventId).toBe(3)
   })
 
@@ -158,9 +149,8 @@ describe('peekDojo', () => {
     ]
     const dojo = makeDojo(tmp, 'agents', events)
 
-    const result = await peekDojo(dojo)
-    expect(result.agents).toContain('builder')
-    expect(result.agents).toContain('sensei')
+    // And nothing else: a `from` can also be a status.
+    expect((await peekDojo(dojo)).agents).toEqual(['builder', 'sensei'])
   })
 })
 
@@ -211,7 +201,8 @@ describe('peek CLI integration', () => {
   function runJean(cwd: string, ...args: string[]) {
     const result = Bun.spawnSync(['bun', 'run', CLI, ...args], {
       cwd,
-      env: { ...process.env },
+      // Not this process's own: it can name a dojo that is running.
+      env: { PATH: process.env.PATH ?? '', HOME: cwd },
       stdout: 'pipe',
       stderr: 'pipe',
     })
@@ -272,6 +263,31 @@ describe('peek CLI integration', () => {
     const secondData = JSON.parse(second.stdout)
     expect(secondData.events).toEqual([])
     expect(secondData.cursor.eventsSince).toBe(0)
+  })
+
+  test('shows what it can of a log from a newer Jean, and says that it is newer', () => {
+    const created = ev(1, 'task-1', 'task-created', { title: 'From the future', description: '', actor: 'sensei' })
+    const dojo = makeDojo(tmp, 'newer', [{ ...created, format: FORMAT + 1 }])
+    const out = runJean(tmp, 'peek', dojo)
+    expect(out.stdout).toContain('From the future')
+    expect(out.stderr).toContain('newer Jean')
+    expect(out.exitCode).toBe(0)
+    expect(JSON.parse(runJean(tmp, 'peek', dojo, '--json').stdout).board.tasks).toHaveLength(1)
+  })
+
+  test('shows who a task was handed to', () => {
+    const events = [
+      ev(1, 'task-1', 'task-created', { title: 'T', description: '', actor: 'sensei' }),
+      ev(2, 'task-1', 'task-handed', { agent: 'builder', actor: 'sensei' }),
+    ]
+    const out = runJean(tmp, 'peek', makeDojo(tmp, 'handed', events))
+    expect(out.stdout).toMatch(/task-handed.*builder/)
+  })
+
+  test('shows only who wrote an old message, which doesn’t say to whom', () => {
+    const events = [ev(1, 'task-001', 'reply', { agent: 'builder', text: 'The red one?' })]
+    const { stdout } = runJean(tmp, 'peek', makeDojo(tmp, 'old', events))
+    expect(stdout).toContain('builder: The red one?')
   })
 
   test('--since-last errors when caller is not in a dojo', () => {

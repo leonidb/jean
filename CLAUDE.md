@@ -4,7 +4,7 @@
 
 Jean is a framework for multi-agent execution with Claude Code. Agents work in parallel across separate folders, communicate through Claude Code channels, and are orchestrated by a central intelligent agent (the sensei). All state is event-sourced. `docs/README.md` maps the docs.
 
-The system is a **domain core** — pure modules that decide, holding no I/O — behind a thin **adapter** that runs the sockets, timers, files and processes. Every decision is a function of facts the adapter composes and hands in; every effect is data the adapter performs.
+The system is a **domain core** — pure modules that decide, holding no I/O — behind a thin **adapter** that runs the sockets, timers, files and processes. Every decision is a function of the facts handed in; every effect is data the adapter performs. `src/domain/core` puts the modules together, once, for the adapter and for the scenarios.
 
 ## Stack
 
@@ -52,11 +52,13 @@ src/
     contracts/      ← Each module's obligations in prose + types, with a
                       conformance suite that holds what types cannot
     tasks/ mailbox/ notifier/ supervisor/ triggers/ playbooks/
-    resolution/ knowledge/ agents/ routing/ headless/
-    scenarios/      ← The composed domain, wired in-process: end-to-end
-                      behaviour with no socket in sight
+    resolution/ knowledge/ agents/ routing/ headless/ events/
+    messages/ commands/
+    core/           ← The modules as one piece. Decides nothing itself
+    scenarios/      ← Short scripts over the core: end-to-end behaviour
+                      with no socket in sight, each one recorded
   adapter/          ← The shell: HTTP/WS, timers, processes, transports.
-                      Composes facts for the domain, performs its effects
+                      Tells the core what only it knows, performs its effects
   infra/            ← The transports the adapter uses as they are:
                       bridge (Telegram/Slack), peers, librarian, config, registry
   es/               ← Event sourcing primitives (store, backends)
@@ -117,8 +119,7 @@ jean infra status                      # show running state
                                        # cannot reach itself on loopback
 
 # Start an agent
-jean agent start <name>                # or manually:
-cd <agent-dir> && claude --dangerously-load-development-channels server:jean
+jean agent start <name>
 
 # CLI commands (run from anywhere in the dojo tree)
 jean board                             # kanban view

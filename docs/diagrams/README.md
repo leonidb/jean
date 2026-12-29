@@ -46,8 +46,8 @@ Never inline SVG in a GitHub README — the sanitizer strips the element. This
 
 ## A note that belongs beside the diagram, not in it
 
-The code is flat. All eleven `src/domain` modules import their own contract and
-the shared vocabulary and nothing else; composition belongs to the adapter. The
+The code is flat. No module in `src/domain` imports another one, only contracts
+and a few shared words; `core/` alone puts them together. The
 layering here is an ordering of **guarantees**, not of modules — which is the
 stronger claim, because it is why a layer can be reasoned about, and tested,
 alone.

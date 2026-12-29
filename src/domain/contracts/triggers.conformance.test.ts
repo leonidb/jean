@@ -55,6 +55,9 @@ describe('creation — the refusal table', () => {
       [{ ...base, at: new Date(NOW).toISOString() }, 'both-schedules'],
       [{ ...base, cron: 'not cron' }, 'invalid-cron'],
       [{ ...base, cron: undefined, at: 'not-a-date' }, 'invalid-at'],
+      [{ ...base, cron: undefined, at: '2027-01-15T09:00:00' }, 'invalid-at'],
+      [{ ...base, cron: undefined, at: '2027-01-15' }, 'invalid-at'],
+      [{ ...base, cron: undefined, at: '2027-02-30T09:00:00Z' }, 'invalid-at'],
       [{ ...base, kind: 'robot' as never }, 'invalid-kind'],
       [{ ...base, model: 'opus' }, 'model-on-agent-trigger'],
       [{ ...base, retries: 2 }, 'retries-on-agent-trigger'],
@@ -98,6 +101,15 @@ describe('creation — the refusal table', () => {
       expect(d.data.model).toBe('opus')
       expect(d.data.retries).toBe(2)
     }
+  })
+
+  test('a time is written in UTC, whatever its offset', () => {
+    const at = (time: string) => {
+      const decision = triggers.decideCreate(triggers.initial(), { ...base, cron: undefined, at: time }, FACTS)
+      return decision.ok ? decision.data.at : decision.refusal
+    }
+    expect(at('2027-01-15T09:00:00+01:00')).toBe('2027-01-15T08:00:00.000Z')
+    expect(at('2027-01-15T07:00:00Z')).toBe('2027-01-15T07:00:00.000Z')
   })
 
   test('a duplicate id refuses — ids are identities', () => {

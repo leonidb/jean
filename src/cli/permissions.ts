@@ -25,7 +25,7 @@
 
 import { homedir } from 'node:os'
 import { isAbsolute, relative, resolve } from 'node:path'
-import type { AgentRole } from '../infra/protocol.ts'
+import type { AgentRole } from '../domain/contracts/vocabulary.ts'
 
 export type Permissions = {
   allow: string[]
@@ -140,7 +140,7 @@ export function defaultPermissions(role: AgentRole, dojoRoot: string, opts: Perm
   // Workspace is sensei-managed: same asymmetry, different writer — the
   // sensei gets a scoped Edit/Write allow (it otherwise has none, so
   // workspace curation would prompt), everyone else gets a deny.
-  // See the context skill ("Where data lives").
+  // See the context skill ("Where things are").
   const jeanDir = resolve(dojoRoot, '.jean')
   const ctx = resolve(jeanDir, 'context')
   const ws = resolve(jeanDir, 'workspace')
@@ -180,12 +180,7 @@ export function defaultPermissions(role: AgentRole, dojoRoot: string, opts: Perm
   const wt = opts.worktree
   const writeAllow = wt ? [fileRule(wt)] : ['Edit', 'Write']
   return {
-    // mcp__jean__* covers all current + future Jean MCP tools (send, reply,
-    // infra, memorize, ack, …). The channel plugin gates tool exposure per
-    // role at the server level (sensei sees `send`, workers see `reply`, etc.)
-    // and gates infra method per role at the dispatch level — so the wildcard
-    // here is safe: it only grants what the server already exposes to this
-    // role's session.
+    // Every tool of Jean's: a session has only those of its role.
     //
     // Bash(git:*) is a KNOWN residual write vector the Edit/Write fence does
     // NOT close: `git -C <other> …`, `git clone … <outside>`, hooks, or
@@ -195,7 +190,7 @@ export function defaultPermissions(role: AgentRole, dojoRoot: string, opts: Perm
     allow: ['mcp__jean__*', 'Read', 'Glob', 'Grep', ...writeAllow, 'Bash(git:*)'],
     deny: [
       // Deny ALL writes to the dojo `.jean/**` (wiki, workspace, event log,
-      // config, sessions, roles). Under auto-approve this is load-bearing, not
+      // config, roles). Under auto-approve this is load-bearing, not
       // redundant: the worker `--add-dir`s the dojo `.jean/` for READ access,
       // which also makes it auto-writable — so without this a worker could
       // clobber dojo state (history.jsonl, jean.config.json). Workers never

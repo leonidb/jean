@@ -33,8 +33,8 @@
  *
  * ── RESERVED NAMES MATCH EXACTLY, AND THAT IS THE POINT ──
  *
- * `infra` and `api` are refused because resolution's `authorOf` compares
- * `from` against those two strings EXACTLY. The refusal is calibrated to that
+ * `infra`, `api` and `cli` are refused because resolution's `authorOf` compares
+ * an author against these names EXACTLY. The refusal is calibrated to that
  * comparison: an agent named `Infra` collides with nothing, so refusing it
  * would cost a legal name to prevent a collision that cannot happen. A
  * case-insensitive check here would be a guess about a different bug.
@@ -72,8 +72,8 @@ import type {
   RegistrationVerdict,
   SessionClass,
 } from '../contracts/agents.ts'
-import { RESERVED_NAMES } from '../contracts/agents.ts'
 import type { AgentName, AgentRole, RegisterData, StoredEvent } from '../contracts/vocabulary.ts'
+import { isReserved } from '../names.ts'
 
 // ── State ────────────────────────────────────────────────────────
 
@@ -137,8 +137,6 @@ const fold = (state: AgentsState, event: StoredEvent): AgentsState => {
 
 // ── Rules ────────────────────────────────────────────────────────
 
-const isReservedName = (name: string): boolean => (RESERVED_NAMES as readonly string[]).includes(name)
-
 const roleOf = (state: AgentsState, name: AgentName, liveRole?: AgentRole): AgentRole | undefined => {
   // The live session wins: the caller is holding the connection, so its answer
   // is newer than anything the log can say.
@@ -190,7 +188,7 @@ const decideRegistration = (cmd: RegistrationCommand): RegistrationVerdict => {
   // 1. RESERVED, before anything else: the name is wrong whatever the
   //    session facts are, and admitting it would corrupt authorship rather
   //    than merely crowd a seat.
-  if (isReservedName(cmd.name)) return { kind: 'refuse-reserved' }
+  if (isReserved(cmd.name)) return { kind: 'refuse-reserved' }
 
   // 2. INCUMBENT RESOLUTION, before the seat rule — see the header.
   if (cmd.incumbent !== undefined) {
@@ -208,9 +206,8 @@ const decideRegistration = (cmd: RegistrationCommand): RegistrationVerdict => {
     // Both are clean replacements rather than conflicts.
     if (!cmd.incumbent.live || sameSession) return { kind: 'replace' }
     // A live incumbent under a different session is the real duplicate. Keep
-    // the incumbent — it may be mid-task — and notify the orchestrator, which
-    // is the human's only visible surface for the rejection.
-    return { kind: 'refuse-duplicate', notifyOrchestrator: true }
+    // the incumbent — it may be mid-task.
+    return { kind: 'refuse-duplicate' }
   }
 
   // 3. ONE ORCHESTRATOR PER DOJO. Reached only when there is no incumbent to
@@ -241,7 +238,7 @@ export const agents: AgentsContract = {
   initial: () => seal({ names: new Map(), orchestrator: undefined }),
   fold,
 
-  isReservedName,
+  isReservedName: isReserved,
 
   isDojoAgent: (state, name) => {
     const record = registry(state).names.get(name)

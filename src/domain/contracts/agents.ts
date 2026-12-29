@@ -13,8 +13,9 @@
  *
  * ── RESERVED NAMES (R6, ruled at D1's report) ──
  *
- * `infra` and `api` are the system's own author names on machine-written
- * events. An agent registered under either would collide with machine
+ * `infra`, `api` and `cli` are the system's own author names: for what the
+ * server writes by itself, and for a caller without a name over HTTP and on the
+ * command line. An agent registered under one of them would collide with machine
  * authorship — receiving machine mail unexcluded or silently receiving
  * none, depending on the author reading. Registration refuses them.
  *
@@ -65,11 +66,10 @@
  * successful register. This is the other half of "the handshake is not
  * activity": registering neither earns a quiet interval NOR inherits one.
  * An act moves the clock to now; a register moves it to absent. Without
- * this, a seat that restarts within the quiet interval is neither greeted
- * (mail waiting) nor announced (clock inherited) until a dead session's
- * clock expires — the two mechanisms defer to each other, and the seat sits
- * with no turn. The clocks that survive a disconnect are the MAILBOX's and
- * the supervisor's floor for a vanished holder, not the returning session's.
+ * this, a seat that restarts within the quiet interval isn't told of its
+ * mail until a dead session's clock expires. The clocks that survive a
+ * disconnect are the MAILBOX's and the supervisor's floor for a vanished
+ * holder, not the returning session's.
  *
  * ── SESSIONS ──
  *
@@ -84,9 +84,8 @@
  *
  * Two processes fighting for one name: if the incumbent's transport is live
  * and the newcomer carries a different sessionId, the INCUMBENT is kept —
- * the newcomer is refused and told to stop reconnecting, and the
- * orchestrator is notified once (the human's only visible surface for the
- * rejection). A dead incumbent, or the same sessionId reconnecting, is
+ * the newcomer is refused and told to stop reconnecting, and each of its calls
+ * says why (`http.ts`). A dead incumbent, or the same sessionId reconnecting, is
  * replaced cleanly. Expressed entirely over plain values — the 073 ruling
  * that connection events are domain facts, honoured.
  *
@@ -99,7 +98,7 @@
 import type { AgentName, AgentRole, StoredEvent } from './vocabulary.ts'
 
 /** Names the system itself writes as authors; never agents. */
-export const RESERVED_NAMES = ['infra', 'api'] as const
+export const RESERVED_NAMES = ['infra', 'api', 'cli'] as const
 
 export type SessionClass = 'active' | 'quiet' | 'offline'
 
@@ -128,9 +127,8 @@ export type RegistrationVerdict =
   /** Same session or dead incumbent: close the old entry, admit this one. */
   | { kind: 'replace' }
   | { kind: 'refuse-reserved' }
-  /** Keep the incumbent; tell the newcomer to stop; notify the orchestrator
-   *  once — the effect is data, the shell delivers it. */
-  | { kind: 'refuse-duplicate'; notifyOrchestrator: true }
+  /** Keep the incumbent; tell the newcomer to stop. */
+  | { kind: 'refuse-duplicate' }
   | { kind: 'refuse-second-orchestrator' }
 
 export type IdleReport = { kind: 'ok' } | { kind: 'stale-session'; current: string } | { kind: 'not-connected' }

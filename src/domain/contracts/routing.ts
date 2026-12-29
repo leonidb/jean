@@ -49,28 +49,34 @@
  *
  * ── HONESTY RULES, extracted ──
  *
- * A failed adapter delivery must not look like a successful send — the
- * decision's adapter half says whether to notify the sender, and the queue
- * half NEVER notifies (an offline dojo agent's mail queues; that is the
- * mailbox model working, not a failure). Peer senders are enriched from the
+ * A failed adapter delivery must not look like a successful send: it is recorded
+ * with `delivered: false`, and the sender's answer says so (`commands.ts`). An
+ * offline dojo agent's mail queues; that is the mailbox model working, not a
+ * failure. Peer senders are enriched from the
  * receiver's OWN record (`peerDescription` frozen locally — a peer cannot
  * rewrite its description per message). The admission flag (`queued: true`)
  * is written by this decision and only this decision — the write site
  * decides, the fold applies (the established admission-flag law).
  *
+ * WHAT ANOTHER DOJO WRITES STANDS ON NO TASK. A number it names is one of its own
+ * tasks, and here it would be somebody else's.
+ *
  * What the types cannot enforce, and what does: the queue-vs-adapter line,
- * the never-notify-on-queue rule, and the enrichment source are held by
- * `routing.conformance.test.ts`.
+ * the enrichment source and the stream are held by `routing.conformance.test.ts`.
  */
 
-import type { AgentName, AgentRole, SendData } from './vocabulary.ts'
+import type { AgentName, AgentRole, SendData, Time } from './vocabulary.ts'
 
 export type SendCommand = {
-  from: AgentName | 'infra' | 'api'
+  /** An agent, a human's chat, another dojo, or a reserved name (`agents.ts`). */
+  from: AgentName
   to: AgentName
   text: string
-  taskId?: string
+  taskId?: number
   attachments?: readonly string[]
+  /** From a chat: when the human sent it, and the chat's own number for it. */
+  sentAt?: Time
+  sourceId?: string
 }
 
 /** The injected facts, composed by the shell from the agents contract and
@@ -78,6 +84,8 @@ export type SendCommand = {
  *  target kept SEPARATE (the conflated `resolvedRole` was this contract's
  *  own defect, caught at D6). */
 export type RoutingFacts = {
+  /** Who holds the orchestrator's seat, for the stream. */
+  orchestrator: AgentName | undefined
   /** The role of the target's LIVE session — undefined when no session is
    *  connected under this name right now. */
   liveRole: AgentRole | undefined
@@ -101,14 +109,14 @@ export type RouteDecision =
       /** Build the record AFTER the transport attempt — `delivered` is only
        *  knowable then. */
       data: (delivered: boolean) => SendData
-      /** The sender-notice rule: a message when the attempt failed,
-       *  undefined when it landed. */
-      undeliveredNotice: (delivered: boolean) => string | undefined
     }
 
 /** `export const routing: RoutingContract` — src/domain/routing/ (D6). */
 export type RoutingContract = {
-  /** taskId names the task's stream; otherwise the target's agent stream. */
-  streamFor: (to: AgentName, taskId?: string) => string
+  /** The recording rule of `vocabulary.ts`: the task's stream if the message names
+   *  one, else the recipient's, or the speaker's if it goes to the orchestrator.
+   *  A reserved name has no stream, so what it writes to the orchestrator stands
+   *  on the orchestrator's. */
+  streamFor: (cmd: Pick<SendCommand, 'from' | 'to' | 'taskId'>, orchestrator: AgentName | undefined) => string
   decideSend: (cmd: SendCommand, facts: RoutingFacts) => RouteDecision
 }

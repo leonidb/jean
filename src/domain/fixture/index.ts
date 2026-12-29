@@ -26,12 +26,7 @@ export {
   type Behaviour,
   type CastAgent,
   type CastSpec,
-  type Conduct,
-  conducts,
   createCast,
-  echo,
-  quiet,
-  type Utterance,
 } from './cast.ts'
 export { type Clock, createClock } from './clock.ts'
 export {

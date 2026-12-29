@@ -40,19 +40,20 @@ What this playbook explicitly does NOT do — the boundaries.
 
 0. Load the skill(s): `Skill(skill="<skill-name>")`.
 
-**Stuck or unsure? Ask sensei.** Reply with the question rather than guess.
+**Stuck or unsure? Ask the sensei** with `send`, rather than guess.
 
 1. <concrete step>
 2. <concrete step>
 
 ## Output
 
-Where results go (task replies, not Slack/PR directly) and who talks to the human.
+Where results go (the note of `hand_back`, or a `comment`; not Slack/PR directly) and who talks to the human.
 
 ## Done
 
-When the task closes — and the lifecycle nuance: deliver-then-`waiting` vs `done`,
-whether the task stays alive across iterations, when it re-opens.
+What must be true before the worker hands the task back, and before the sensei closes it:
+whether the human has to see it first (`waiting`), whether the task stays alive across
+iterations, when it re-opens.
 
 ## Checklist
 
@@ -72,8 +73,8 @@ whether the task stays alive across iterations, when it re-opens.
 
 ## The checklist is the contract
 
-An optional `## Checklist` of **verifiable per-task actions** (loaded skill X, saved artifacts to a local branch, did not push, …) — not advice. It's the reliability mechanism: the sensei pastes the items verbatim into each dispatch and won't close the task until the worker has addressed each with `[x]`/`[ ]` (full mechanics in `docs/playbooks.md`). Author it with the human in the loop, and skip the section only if the prose phases are already checklist-equivalent.
+An optional `## Checklist` of **verifiable per-task actions** (loaded skill X, saved artifacts to a local branch, did not push, …) — not advice. It's the reliability mechanism: the worker gets it with the task and reports on each item with `[x]`/`[ ]`, and the sensei doesn't close the task while one is missing. Author it with the human in the loop, and skip the section only if the prose phases are already checklist-equivalent.
 
 ## Verifying
 
-After writing the file, confirm it loaded via `GET /playbooks` and that its `description` reads well in the list (that's what the sensei matches on). Keep the frontmatter `name` equal to the filename: the sensei attaches a playbook by its **id** (the filename without `.md`), so a mismatch makes attachment silently fail. Only `name` and `description` are read from frontmatter — other keys are ignored.
+After writing the file, confirm it loaded via `GET /playbooks` and that its `description` reads well in the list (that's what the sensei matches on). Keep the frontmatter `name` equal to the filename: the sensei attaches a playbook by its **id** (the filename without `.md`), so with a mismatch the name in the file isn't the one that works. Only `name` and `description` are read from frontmatter — other keys are ignored.
